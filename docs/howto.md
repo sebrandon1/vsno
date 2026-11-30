@@ -46,6 +46,14 @@ vsno precheck
 It reports what it found and what to change, and exits non-zero when something is missing. When it
 passes, there is nothing to save: `setup` runs precheck again and takes the same suggestion.
 
+If you narrowed what precheck checks, give `setup` the same values, or it evaluates the defaults
+and may refuse a layout precheck just approved:
+
+```bash
+vsno precheck --vms 1 --vm-cores 12 --vm-memory 32
+vsno setup --vms 1 --vm-cores 12 --vm-memory 32
+```
+
 To review or pin the choices instead, write them once and pass the file:
 
 ```bash
