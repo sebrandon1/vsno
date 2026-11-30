@@ -351,3 +351,36 @@ func TestServiceAbandoned(t *testing.T) {
 		}
 	}
 }
+
+func TestTimingsEmpty(t *testing.T) {
+	if !(Timings{}).Empty() {
+		t.Error("zero Timings must be empty")
+	}
+	for name, timings := range map[string]Timings{
+		"ISO":       {ISO: "1m"},
+		"install":   {Install: "2m"},
+		"reboot":    {Reboot: "3m"},
+		"available": {Available: "4m"},
+	} {
+		if timings.Empty() {
+			t.Errorf("Timings with %s set reported empty", name)
+		}
+	}
+}
+
+func TestShownVersion(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		g    Guest
+		want string
+	}{
+		{"installed", Guest{Version: "4.21.3", Requested: "4.21.2"}, "4.21.3"},
+		{"requested until installed", Guest{Requested: "4.21.2"}, "4.21.2"},
+		{"pullspec requested", Guest{Requested: "quay.io/x/release@sha256:abc"}, "quay.io/x/release@sha256:abc"},
+		{"neither", Guest{}, ""},
+	} {
+		if got := c.g.ShownVersion(); got != c.want {
+			t.Errorf("%s: ShownVersion = %q, want %q", c.name, got, c.want)
+		}
+	}
+}

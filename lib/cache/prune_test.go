@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"io"
 	"slices"
 	"strings"
@@ -14,7 +15,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes"
 	kfake "k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
 )
 
@@ -332,5 +335,70 @@ func TestPruneRefusesNegativeKeep(t *testing.T) {
 	}}
 	if _, err := selectEntries(rep, PruneOptions{Keep: -1}); err == nil || !strings.Contains(err.Error(), "--keep takes how many releases to keep, not -1") {
 		t.Errorf("err = %v, want a refusal", err)
+	}
+}
+
+// The registry's storage lists a digest per directory: repoDigests reads them
+// back as pullspec fragments, sorted.
+func TestRepoDigests(t *testing.T) {
+	orig := execPod
+	t.Cleanup(func() { execPod = orig })
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "registry-1", Labels: map[string]string{"app": "registry"}},
+		Status: corev1.PodStatus{Phase: corev1.PodRunning}}
+	kube := kfake.NewClientset(pod)
+
+	for _, c := range []struct {
+		name string
+		out  string
+		err  error
+		want []string
+	}{
+		{"manifest list", "bbbb\ncccc\naaaa\n", nil, []string{"sha256:aaaa", "sha256:bbbb", "sha256:cccc"}},
+		{"empty", "\n", nil, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var ran []string
+			execPod = func(_ context.Context, _ *rest.Config, _ kubernetes.Interface, gotNS, gotPod, container string, cmd []string, s builder.IO) error {
+				if gotNS != ns || gotPod != "registry-1" || container != "registry" {
+					t.Errorf("ran in %s/%s container %s", gotNS, gotPod, container)
+				}
+				ran = cmd
+				_, _ = io.WriteString(s.Stdout, c.out)
+				return c.err
+			}
+			got, err := repoDigests(context.Background(), Env{Kube: kube}, ns, "ocp/release/abc")
+			if c.err != nil {
+				if err == nil {
+					t.Fatal("error swallowed")
+				}
+				return
+			}
+			if err != nil || !slices.Equal(got, c.want) {
+				t.Errorf("repoDigests = %v, %v; want %v", got, err, c.want)
+			}
+			// It reads the revision directories, which is where the v2 API
+			// cannot list what the registry holds.
+			if want := "/var/lib/registry/docker/registry/v2/repositories/ocp/release/abc/_manifests/revisions/sha256"; !slices.Contains(ran, want) {
+				t.Errorf("find did not look in %s: %q", want, ran)
+			}
+		})
+	}
+
+	// A failed listing is wrapped with the repository's name and the
+	// command's last stderr line.
+	execPod = func(_ context.Context, _ *rest.Config, _ kubernetes.Interface, _, _, _ string, _ []string, s builder.IO) error {
+		_, _ = io.WriteString(s.Stderr, "boom\nfind: no such file\n")
+		return errors.New("exit status 1")
+	}
+	if _, err := repoDigests(context.Background(), Env{Kube: kube}, ns, "ocp/release/abc"); err == nil ||
+		!strings.Contains(err.Error(), "listing ocp/release/abc's images: exit status 1") ||
+		!strings.Contains(err.Error(), "find: no such file") {
+		t.Errorf("err = %v", err)
+	}
+
+	// Without a running registry pod there is nothing to read.
+	if _, err := repoDigests(context.Background(), Env{Kube: kfake.NewClientset()}, ns, "ocp/release/abc"); err == nil ||
+		!strings.Contains(err.Error(), "registry pod isn't running") {
+		t.Errorf("no pod: err = %v", err)
 	}
 }
