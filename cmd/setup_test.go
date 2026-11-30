@@ -2,16 +2,29 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/sebrandon1/vsno/lib/apply"
+	"github.com/sebrandon1/vsno/lib/cluster"
+	"github.com/sebrandon1/vsno/lib/kube"
 	"github.com/sebrandon1/vsno/lib/precheck"
 	"github.com/sebrandon1/vsno/lib/setup"
+	authv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	dynfake "k8s.io/client-go/dynamic/fake"
+	kfake "k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func TestSetupSettings(t *testing.T) {
@@ -278,6 +291,82 @@ func TestCheckOvercommit(t *testing.T) {
 	}{{0, true}, {100, true}, {150, true}, {1000, true}, {99, false}, {1001, false}, {-5, false}} {
 		if err := checkOvercommit(c.pct); (err == nil) != c.ok {
 			t.Errorf("%d: %v", c.pct, err)
+		}
+	}
+}
+
+// fakeProber answers every named node with the same hardware.
+type fakeProber map[string]precheck.NodeHardware
+
+func (f fakeProber) Probe(_ context.Context, nodes []string, onDone func(string, error)) (map[string]precheck.NodeHardware, map[string]error) {
+	hw := map[string]precheck.NodeHardware{}
+	for _, n := range nodes {
+		if h, ok := f[n]; ok {
+			hw[n] = h
+			if onDone != nil {
+				onDone(n, nil)
+			}
+		}
+	}
+	return hw, map[string]error{}
+}
+
+// setup's precheck evaluates the requirements it was given: a node sized for
+// one 12-vCPU VM fails the default 2×16 layout and passes the reduced one, so
+// `vsno setup --vms 1 --vm-cores 12` agrees with the matching precheck.
+func TestSetupPrecheckUsesTheGivenRequirements(t *testing.T) {
+	const worker = "worker-1"
+	k := kfake.NewClientset(&corev1.Node{
+		ObjectMeta: metav1.ObjectMeta{Name: worker, Labels: map[string]string{"node-role.kubernetes.io/worker": ""}},
+		Status: corev1.NodeStatus{
+			Allocatable: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("96Gi"), corev1.ResourceCPU: resource.MustParse("12")},
+			Conditions:  []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}},
+		}})
+	k.PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, &authv1.SelfSubjectAccessReview{Status: authv1.SubjectAccessReviewStatus{Allowed: true}}, nil
+	})
+	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+		precheck.GVRClusterVersion: "ClusterVersionList", precheck.GVRNetwork: "NetworkList",
+		cluster.GVRPackageManifest: "PackageManifestList", cluster.GVRCSV: "ClusterServiceVersionList",
+		cluster.GVRSubscription: "SubscriptionList", cluster.GVRInstallPlan: "InstallPlanList",
+		cluster.GVRHyperConverged: "HyperConvergedList", precheck.GVRLVMCluster: "LVMClusterList"})
+	prober := fakeProber{worker: precheck.NodeHardware{Product: "Example Server", Virt: "none", KVM: true, Threads: 12, MemTotalKB: 96 << 20, MemAvailableKB: 96 << 20}}
+	c := &kube.Clients{Kube: k, Dyn: dyn}
+	cpu := func(rep *precheck.Report) precheck.Status {
+		for _, r := range rep.Results {
+			if r.Node == worker && r.Check == "cpu" {
+				return r.Status
+			}
+		}
+		t.Fatalf("no %s: cpu row in %+v", worker, rep.Results)
+		return ""
+	}
+
+	reduced := precheck.DefaultRequirements()
+	reduced.VMs, reduced.VMCores = 1, 12
+	if got := cpu(setupPrecheck(c, precheck.NoProgress(), prober, precheck.DefaultRequirements())(context.Background(), "")); got != precheck.Fail {
+		t.Errorf("default requirements: cpu = %s, want fail on a 12-thread node", got)
+	}
+	if got := cpu(setupPrecheck(c, precheck.NoProgress(), prober, reduced)(context.Background(), "")); got != precheck.Pass {
+		t.Errorf("--vms 1 --vm-cores 12: cpu = %s, want pass", got)
+	}
+}
+
+// The four settings `vsno precheck` takes are setup flags too, and default to
+// the same values, so `vsno setup` without flags behaves as it always did.
+func TestSetupHasThePrecheckRequirementFlags(t *testing.T) {
+	def := precheck.DefaultRequirements()
+	for name, want := range map[string]string{
+		"vms": strconv.Itoa(def.VMs), "vm-cores": strconv.Itoa(def.VMCores),
+		"vm-memory": strconv.FormatInt(def.VMMemGiB, 10), "probe-image": precheck.DefaultProbeImage,
+	} {
+		f := setupCmd.Flags().Lookup(name)
+		if f == nil {
+			t.Errorf("setup has no --%s flag", name)
+			continue
+		}
+		if f.DefValue != want {
+			t.Errorf("--%s default = %q, want %q", name, f.DefValue, want)
 		}
 	}
 }

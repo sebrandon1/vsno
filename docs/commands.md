@@ -138,6 +138,10 @@ Ceph OSD is therefore refused. `--force-disk` overrides the refusal; `--yes` doe
 | `--force-disk` | Erase a disk the probe cannot prove is blank (it holds data, signatures, holders or a mount) |
 | `--force` | Take over an existing namespace vsno didn't create without asking, overwriting objects in it |
 | `--no-probe` | Skip the precheck hardware probe (then `--node` is required) |
+| `--vms <n>` | VMs that must run at the same time (default `2`, seed + target). The same flag `vsno precheck` takes, so a layout precheck approved is not refused here |
+| `--vm-cores <n>` | vCPUs per VM (default `16`) |
+| `--vm-memory <GiB>` | Guest memory per VM (default `32`) |
+| `--probe-image <image>` | Image for the probe pod, `quay.io/centos/centos:stream9` by default; needed on a disconnected cluster |
 | `--dry-run` | List what setup would do and change nothing |
 | `--manifests` | With `--dry-run`, also print the manifests, Secret values redacted; implies `--dry-run` |
 | `--timeout <duration>` | How long to wait for each component (default `20m`) |
