@@ -2,6 +2,7 @@ package precheck
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,6 +52,7 @@ func node(name string, role string, memGi int64) *corev1.Node {
 	return &corev1.Node{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"node-role.kubernetes.io/" + role: ""}},
 		Status: corev1.NodeStatus{
+			NodeInfo:    corev1.NodeSystemInfo{Architecture: "amd64", OperatingSystem: "linux"},
 			Allocatable: corev1.ResourceList{corev1.ResourceMemory: *resource.NewQuantity(memGi<<30, resource.BinarySI)},
 			Conditions:  []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}},
 		},
@@ -578,5 +580,59 @@ func TestRunReportsDegradedProbe(t *testing.T) {
 	got := find(r, "bm-worker: probe")
 	if got == nil || got.Status != Warn || !strings.Contains(got.Detail, "lsblk") {
 		t.Fatalf("bm-worker: probe = %+v, want a warn naming lsblk", got)
+	}
+}
+
+func TestPlatformResult(t *testing.T) {
+	with := func(n *corev1.Node, arch, os string) corev1.Node {
+		n.Status.NodeInfo.Architecture, n.Status.NodeInfo.OperatingSystem = arch, os
+		return *n
+	}
+	arm := with(node("arm", "worker", 32), "arm64", "linux")
+	amd := with(node("amd", "worker", 93), "amd64", "linux")
+	for _, c := range []struct {
+		name   string
+		nodes  []corev1.Node
+		status Status
+		want   string
+	}{
+		{"amd64 workers", []corev1.Node{amd, amd}, Pass, "architecture amd64"},
+		{"arm64", []corev1.Node{arm}, Pass, "architecture arm64"},
+		{"unsupported", []corev1.Node{with(node("ppc", "worker", 32), "ppc64le", "linux")}, Fail, `host architecture "ppc64le"`},
+		{"unreported", []corev1.Node{with(node("u", "worker", 32), "", "linux")}, Fail, `host architecture "unknown"`},
+		{"mixed", []corev1.Node{amd, arm}, Fail, "more than one architecture: amd64 (amd), arm64 (arm)"},
+		{"not linux", []corev1.Node{with(node("win", "worker", 32), "amd64", "windows")}, Fail, "node win runs windows, not Linux"},
+		{"one control plane", []corev1.Node{with(node("cp", "control-plane", 32), "amd64", "linux")}, Warn, "single-node cluster"},
+		{"no nodes", nil, Info, "no nodes"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := platformResult(c.nodes)
+			if r.Check != "Host platform" || r.Status != c.status || !strings.Contains(r.Detail, c.want) {
+				t.Errorf("platformResult = %+v, want %s containing %q", r, c.status, c.want)
+			}
+			if r.Status == Fail && r.Hint == "" {
+				t.Error("a failure must say what to do")
+			}
+			// The row belongs to the cluster section, so -o json says so.
+			rep := &Report{}
+			rep.add(r)
+			if rep.Results[0].Group != GroupCluster {
+				t.Errorf("group = %q, want cluster", rep.Results[0].Group)
+			}
+		})
+	}
+}
+
+// A node list that fails is a failed platform row, not a silent skip.
+func TestCheckPlatformReportsAListError(t *testing.T) {
+	k := kfake.NewClientset()
+	k.PrependReactor("list", "nodes", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("nodes are unreachable")
+	})
+	r := &Report{}
+	(&Env{Kube: k}).checkPlatform(context.Background(), r)
+	if len(r.Results) != 1 || r.Results[0].Check != "Host platform" || r.Results[0].Status != Fail ||
+		!strings.Contains(r.Results[0].Detail, "nodes are unreachable") {
+		t.Errorf("results = %+v", r.Results)
 	}
 }

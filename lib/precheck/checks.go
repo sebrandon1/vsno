@@ -549,3 +549,59 @@ func (v *NodeVerdict) evalDisk(hw NodeHardware, req Requirements, storageReady b
 		v.add("disk", Fail, detail, "LVMS erases the whole disk. A disk is only suggested when the probe shows it is blank: no partitions, filesystem, signature, holders or mount, and no data in its first MiB or last 4 KiB.")
 	}
 }
+
+// platformResult judges the host platform from the cluster's nodes as one row.
+// vsno resolves and builds one payload per cluster, so the nodes must report
+// one architecture it can install for, and Linux. A single control-plane node
+// is not refused — guests can share it — but the report says so, because that
+// node is the only one.
+func platformResult(nodes []corev1.Node) Result {
+	const check = "Host platform"
+	const hint = "vsno installs amd64 or arm64 payloads on Linux nodes; host requirements are in docs/getting-started.md#requirements."
+	if len(nodes) == 0 {
+		return Result{Check: check, Status: Info, Detail: "the cluster lists no nodes"}
+	}
+	byArch := map[string][]string{}
+	for _, n := range nodes {
+		arch := n.Status.NodeInfo.Architecture
+		if arch == "" {
+			arch = "unknown"
+		}
+		byArch[arch] = append(byArch[arch], n.Name)
+	}
+	archs := make([]string, 0, len(byArch))
+	for arch := range byArch {
+		archs = append(archs, arch)
+	}
+	slices.Sort(archs)
+	switch {
+	case len(archs) > 1:
+		parts := make([]string, 0, len(archs))
+		for _, arch := range archs {
+			names := byArch[arch]
+			slices.Sort(names)
+			parts = append(parts, fmt.Sprintf("%s (%s)", arch, strings.Join(names, ", ")))
+		}
+		return Result{Check: check, Status: Fail, Detail: "nodes report more than one architecture: " + strings.Join(parts, ", "), Hint: hint}
+	case archs[0] != "amd64" && archs[0] != "arm64":
+		return Result{Check: check, Status: Fail, Detail: fmt.Sprintf("host architecture %q", archs[0]), Hint: hint}
+	}
+	for _, n := range nodes {
+		if osName := n.Status.NodeInfo.OperatingSystem; osName != "" && osName != "linux" {
+			return Result{Check: check, Status: Fail, Detail: fmt.Sprintf("node %s runs %s, not Linux", n.Name, osName), Hint: hint}
+		}
+	}
+	if len(nodes) == 1 && nodeIsControlPlane(nodes[0]) {
+		return Result{Check: check, Status: Warn,
+			Detail: "single-node cluster: the only node is the control plane",
+			Hint:   "Works, but that node runs the control plane and any vSNOs. Prefer a cluster with workers."}
+	}
+	return Result{Check: check, Status: Pass, Detail: fmt.Sprintf("architecture %s", archs[0])}
+}
+
+// nodeIsControlPlane reports whether n carries a control-plane or master role.
+func nodeIsControlPlane(n corev1.Node) bool {
+	_, controlPlane := n.Labels["node-role.kubernetes.io/control-plane"]
+	_, master := n.Labels["node-role.kubernetes.io/master"]
+	return controlPlane || master
+}
