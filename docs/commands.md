@@ -86,7 +86,10 @@ With `--verbose`, a `create` reads like this:
 ## `vsno precheck`
 
 Inspects the host cluster and reports whether it can run two vSNO VMs for an Image Based Upgrade.
-Exits non-zero if any check fails. The hardware probe runs a short-lived privileged pod on each
+Exits non-zero if any check fails. Before the per-worker rows it reports one `Host platform` row —
+the cluster's one architecture (`amd64` or `arm64`), that the nodes run Linux, and whether the only
+node is also the control plane — so an unsupported platform says so once rather than as a wall of
+per-node failures. The hardware probe runs a short-lived privileged pod on each
 candidate worker in a temporary namespace (like `oc debug node`) and deletes it; nothing else is
 changed.
 

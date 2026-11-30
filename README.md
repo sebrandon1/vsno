@@ -103,6 +103,9 @@ PersistentVolume, a registry under the seed floor — and says how to clear it. 
 - A kubeconfig for an OpenShift cluster with a bare-metal worker with `/dev/kvm`, enough CPU and
   memory for the vSNOs, and a disk it can prove blank (at least 600 GB) for LVM Storage. `vsno precheck`
   checks all of it.
+- The cluster's nodes must all report the same architecture, amd64 or arm64: the release payload
+  and the agent ISO follow the cluster's, not the binary's. See
+  [host requirements](docs/getting-started.md#requirements).
 
 ## Development
 
