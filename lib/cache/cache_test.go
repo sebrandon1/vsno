@@ -265,3 +265,29 @@ func TestVersion(t *testing.T) {
 		t.Errorf("failure: %v", err)
 	}
 }
+
+// Every state the commands can show, including the ones a mirror is not in.
+func TestStateText(t *testing.T) {
+	for state, want := range map[State]string{
+		StateMirroring: "mirroring",
+		StateFailed:    "failed",
+		"":             "ready",
+		State("ready"): "ready",
+	} {
+		if got := (Entry{State: state}).StateText(); got != want {
+			t.Errorf("StateText(%q) = %q, want %q", state, got, want)
+		}
+	}
+}
+
+// Ref is the pullspec a vSNO installs from: the environment's registry host,
+// the release's repository and the shortened digest.
+func TestRef(t *testing.T) {
+	e := Entry{Repo: "ocp/release/0123456789abcdef", Digest: "sha256:00112233445566778899aabbccddeeff"}
+	if got, want := e.Ref("registry.vsno-test.svc:5000"), "registry.vsno-test.svc:5000/ocp/release/0123456789abcdef:0011223344556677"; got != want {
+		t.Errorf("Ref = %q, want %q", got, want)
+	}
+	if got := (Entry{Repo: "r"}).Ref("h"); got != "h/r:" {
+		t.Errorf("no digest: Ref = %q", got)
+	}
+}

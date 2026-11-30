@@ -204,6 +204,10 @@ func (e Env) digests(ctx context.Context, ns, repo string) ([]string, error) {
 	return repoDigests(ctx, e, ns, repo)
 }
 
+// execPod runs a command in a pod; a variable so a test can answer the
+// digests listing without a WebSocket exec into the registry.
+var execPod = builder.ExecPod
+
 // repoDigests lists a repository's manifest digests, read from the registry's
 // own storage: the v2 API cannot list them.
 func repoDigests(ctx context.Context, e Env, ns, repo string) ([]string, error) {
@@ -214,7 +218,7 @@ func repoDigests(ctx context.Context, e Env, ns, repo string) ([]string, error) 
 	dir := "/var/lib/registry/docker/registry/v2/repositories/" + repo + "/_manifests/revisions/sha256"
 	var out, stderr bytes.Buffer
 	cmd := []string{"find", dir, "-mindepth", "1", "-maxdepth", "1", "-type", "d", "-exec", "basename", "{}", ";"}
-	if err := builder.ExecPod(ctx, e.Config, e.Kube, ns, pod, registry.Service, cmd, builder.IO{Stdout: &out, Stderr: &stderr}); err != nil {
+	if err := execPod(ctx, e.Config, e.Kube, ns, pod, registry.Service, cmd, builder.IO{Stdout: &out, Stderr: &stderr}); err != nil {
 		return nil, fmt.Errorf("listing %s's images: %w%s", repo, err, builder.Tail(stderr.String()))
 	}
 	var digests []string
