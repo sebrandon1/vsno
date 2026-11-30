@@ -232,7 +232,7 @@ func runRun(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	se, err := setupEnv(cmd, c, true, rnTimeout)
+	se, err := setupEnv(cmd, c, true, rnTimeout, precheck.DefaultRequirements(), precheck.DefaultProbeImage)
 	if err != nil {
 		return err
 	}

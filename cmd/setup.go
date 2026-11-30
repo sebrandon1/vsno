@@ -42,6 +42,11 @@ var (
 	suRegSize    string
 	suOvercommit int
 	suKSM        bool
+	// suReq and suProbeImage are the precheck settings setup evaluates with:
+	// the same flags as `vsno precheck`, so a layout precheck approved is not
+	// refused by setup.
+	suReq        = precheck.DefaultRequirements()
+	suProbeImage string
 )
 
 var setupCmd = &cobra.Command{
@@ -107,6 +112,10 @@ func init() {
 	f.BoolVar(&suDryRun, "dry-run", false, "list what setup would do and change nothing")
 	f.BoolVar(&suManifests, "manifests", false, "with --dry-run, also print the manifests (Secret values redacted); implies --dry-run")
 	f.BoolVar(&suNoProbe, "no-probe", false, "skip the precheck hardware probe (then --node is required)")
+	f.IntVar(&suReq.VMs, "vms", suReq.VMs, "VMs that must run at the same time (seed + target)")
+	f.IntVar(&suReq.VMCores, "vm-cores", suReq.VMCores, "vCPUs per VM")
+	f.Int64Var(&suReq.VMMemGiB, "vm-memory", suReq.VMMemGiB, "guest memory per VM, GiB")
+	f.StringVar(&suProbeImage, "probe-image", precheck.DefaultProbeImage, "image for the probe pod (needs bash + chroot)")
 	f.DurationVar(&suTimeout, "timeout", 20*time.Minute, "how long to wait for each component")
 	f.IntVar(&suOvercommit, "memory-overcommit", 0, "OpenShift Virtualization's memory overcommit in percent, e.g. 150, to fit more vSNOs (changes every VM on the cluster; asks unless --yes)")
 	f.BoolVar(&suKSM, "ksm", false, "turn on kernel samepage merging for the vSNO node (changes OpenShift Virtualization; asks unless --yes)")
@@ -151,7 +160,7 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 	if err := useEnvironment(cmd.Context(), c.Kube); err != nil {
 		return err
 	}
-	env, err := setupEnv(cmd, c, !suNoProbe, suTimeout)
+	env, err := setupEnv(cmd, c, !suNoProbe, suTimeout, suReq, suProbeImage)
 	if err != nil {
 		return err
 	}
@@ -174,9 +183,9 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 }
 
 // setupEnv wires setup to the cluster: server-side apply, a precheck (with
-// the hardware probe when probe is true), confirmation on the terminal, and
-// progress on stderr.
-func setupEnv(cmd *cobra.Command, c *kube.Clients, probe bool, timeout time.Duration) (setup.Env, error) {
+// the hardware probe when probe is true) that evaluates req, confirmation on
+// the terminal, and progress on stderr.
+func setupEnv(cmd *cobra.Command, c *kube.Clients, probe bool, timeout time.Duration, req precheck.Requirements, probeImage string) (setup.Env, error) {
 	dc, err := discovery.NewDiscoveryClientForConfig(c.Config)
 	if err != nil {
 		return setup.Env{}, err
@@ -184,14 +193,11 @@ func setupEnv(cmd *cobra.Command, c *kube.Clients, probe bool, timeout time.Dura
 	progress := precheckProgress{newProgress()}
 	var prober precheck.Prober
 	if probe {
-		prober = &precheck.PodProber{Kube: c.Kube, Image: precheck.DefaultProbeImage, Timeout: 3 * time.Minute}
+		prober = &precheck.PodProber{Kube: c.Kube, Image: probeImage, Timeout: 3 * time.Minute}
 	}
 	env := setup.Env{
 		Kube: c.Kube, Dyn: c.Dyn, Applier: apply.NewSSA(dc, c.Dyn),
-		Precheck: func(ctx context.Context, node string) *precheck.Report {
-			pe := &precheck.Env{Kube: c.Kube, Dyn: c.Dyn, Namespace: namespace, Progress: progress, Prober: prober}
-			return precheck.Run(ctx, pe, precheck.DefaultRequirements(), precheck.Options{Node: node})
-		},
+		Precheck: setupPrecheck(c, progress, prober, req),
 		Confirm:  confirmOnTerminal(os.Stdin, cmd.ErrOrStderr()),
 		Progress: progress,
 		Timeout:  timeout,
@@ -202,6 +208,15 @@ func setupEnv(cmd *cobra.Command, c *kube.Clients, probe bool, timeout time.Dura
 		}
 	}
 	return env, nil
+}
+
+// setupPrecheck is the precheck setup runs: one pass over the environment with
+// the requirements the command was given, limited to node when it is set.
+func setupPrecheck(c *kube.Clients, progress precheck.Progress, prober precheck.Prober, req precheck.Requirements) func(ctx context.Context, node string) *precheck.Report {
+	return func(ctx context.Context, node string) *precheck.Report {
+		pe := &precheck.Env{Kube: c.Kube, Dyn: c.Dyn, Namespace: namespace, Progress: progress, Prober: prober}
+		return precheck.Run(ctx, pe, req, precheck.Options{Node: node})
+	}
 }
 
 // setupSettings reads --config and applies --node/--disk over it.
