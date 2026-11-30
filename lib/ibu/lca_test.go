@@ -3,11 +3,14 @@ package ibu
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/cluster"
 	"github.com/sebrandon1/vsno/lib/guest"
 	"github.com/sebrandon1/vsno/lib/guestctl"
@@ -287,4 +290,200 @@ func TestEnsurePullAuth(t *testing.T) {
 	if err := ensurePullAuth(ctx, lacking, testReg); err != nil || !lacking.Ran("oc patch secret pull-secret -n openshift-config --type merge") {
 		t.Errorf("missing: %v, calls %q", err, lacking.Calls)
 	}
+}
+
+// renderBuilder answers the render step and records it.
+type renderBuilder struct {
+	script string
+	args   []string
+	out    string
+	err    error
+}
+
+func (r *renderBuilder) Run(_ context.Context, s string, args []string, streams builder.IO) error {
+	r.script, r.args = s, args
+	if r.err != nil {
+		_, _ = io.WriteString(streams.Stderr, "boom\nmake: *** [Makefile:1] Error 2\n")
+		return r.err
+	}
+	_, _ = io.WriteString(streams.Stdout, r.out)
+	return nil
+}
+
+// buildEnv is an environment with a ready builder and the cluster pull secret
+// the build pod pulls and pushes with.
+func buildEnv(t *testing.T) Env {
+	t.Helper()
+	e := testEnv(nil)
+	ready := testBuilder()
+	ready.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}
+	if _, err := e.Kube.CoreV1().Pods(ns).Create(context.Background(), ready, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Kube.CoreV1().Secrets("openshift-config").Create(context.Background(), &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "pull-secret", Namespace: "openshift-config"},
+		Data:       map[string][]byte{corev1.DockerConfigJsonKey: []byte(`{"auths":{"registry.redhat.io":{"auth":"QQ=="}}}`)}}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+const buildLog = "cloning " + DefaultLCARepo + "\nsha=0123456789ab\nversion=4.21.0\nimage=" + lcaImage + "\nbuilt\n"
+
+// buildReactors makes the fake build pod succeed and print buildLog, and
+// returns the pod it was asked to create.
+func buildReactors(t *testing.T, k *kfake.Clientset, phase corev1.PodPhase, logs string) **corev1.Pod {
+	t.Helper()
+	created := new(*corev1.Pod)
+	k.PrependReactor("create", "pods", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		*created = a.(k8stesting.CreateAction).GetObject().(*corev1.Pod)
+		return false, nil, nil
+	})
+	k.PrependReactor("get", "pods", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if a.(k8stesting.GetAction).GetName() != lcaBuildPod {
+			return false, nil, nil // the builder pod, from the tracker
+		}
+		return true, &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: lcaBuildPod, Namespace: ns}, Status: corev1.PodStatus{Phase: phase}}, nil
+	})
+	k.PrependReactor("get", "pods/log", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, &runtime.Unknown{Raw: []byte(logs)}, nil
+	})
+	return created
+}
+
+// checkBuildPod asserts the build pod's shape: privileged, beside the builder
+// on its node at its SELinux level, mounting the builder's volume and the
+// credentials, running lca-build.sh with wantArgs.
+func checkBuildPod(t *testing.T, pod *corev1.Pod, wantArgs []string) {
+	t.Helper()
+	c := pod.Spec.Containers[0]
+	for _, c := range []struct{ name, got, want string }{
+		{"node", pod.Spec.NodeName, "worker-1"},
+		{"script", c.Command[3], "lca-build.sh"},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %q, want %q", c.name, c.got, c.want)
+		}
+	}
+	if !*c.SecurityContext.Privileged {
+		t.Error("the build container is not privileged")
+	}
+	if pod.Spec.SecurityContext == nil || pod.Spec.SecurityContext.SELinuxOptions.Level != "s0:c29,c4" {
+		t.Errorf("the build pod does not run at the builder's SELinux level: %+v", pod.Spec.SecurityContext)
+	}
+	if !slices.Equal(c.Command[4:], wantArgs) {
+		t.Errorf("lca-build.sh arguments = %q, want %q", c.Command[4:], wantArgs)
+	}
+	mounts := []string{}
+	for _, m := range c.VolumeMounts {
+		mounts = append(mounts, m.Name)
+	}
+	if !slices.Equal(mounts, []string{"work", "auth"}) || pod.Spec.Volumes[0].PersistentVolumeClaim.ClaimName != "builder-work" {
+		t.Errorf("mounts = %q, volumes = %+v", mounts, pod.Spec.Volumes)
+	}
+}
+
+// buildLCA builds the ref in a privileged pod beside the builder, then renders
+// its manifests in the builder: the --lca-ref path.
+func TestBuildLCA(t *testing.T) {
+	ctx := context.Background()
+	e := buildEnv(t)
+	k := e.Kube.(*kfake.Clientset)
+	created := buildReactors(t, k, corev1.PodSucceeded, buildLog)
+	rb := &renderBuilder{out: "kind: Deployment\n"}
+	e.Builder = rb
+
+	b, err := buildLCA(ctx, e, ns, LCASource{Repo: "https://github.com/me/lca", Ref: "fix"}, testReg, &steps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, got, want string }{
+		{"sha", b.SHA, "0123456789ab"},
+		{"version", b.Version, "4.21.0"},
+		{"image", b.Image, lcaImage},
+		{"repo", b.Repo, "https://github.com/me/lca"},
+		{"ref", b.Ref, "fix"},
+		{"manifests", b.manifests, "kind: Deployment\n"},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %q, want %q", c.name, c.got, c.want)
+		}
+	}
+	checkBuildPod(t, *created, []string{"https://github.com/me/lca", "fix", testReg.Host, ""})
+	// The render step gets the commit and the image.
+	if rb.script != script("lca-render.sh") || !slices.Equal(rb.args, []string{"0123456789ab", lcaImage}) {
+		t.Errorf("render ran %q with %q", rb.script, rb.args)
+	}
+	// The credentials secret does not outlive the build.
+	if _, err := k.CoreV1().Secrets(ns).Get(ctx, lcaBuildAuth, metav1.GetOptions{}); err == nil {
+		t.Error("the build's credentials secret was left behind")
+	}
+}
+
+// --lca-image skips the buildah step: the script gets the image as its fourth
+// argument, and the same render and result follow.
+func TestBuildLCAFromAnImage(t *testing.T) {
+	ctx := context.Background()
+	e := buildEnv(t)
+	k := e.Kube.(*kfake.Clientset)
+	created := buildReactors(t, k, corev1.PodSucceeded, buildLog)
+	rb := &renderBuilder{out: "manifests\n"}
+	e.Builder = rb
+	b, err := buildLCA(ctx, e, ns, LCASource{Image: "quay.io/me/lca:test"}, testReg, &steps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string((*created).Spec.Containers[0].Command[7]); got != "quay.io/me/lca:test" {
+		t.Errorf("image argument = %q", got)
+	}
+	if b.Ref != "main" || b.Image != lcaImage || b.manifests != "manifests\n" {
+		t.Errorf("BuiltLCA = %+v", b)
+	}
+}
+
+// Failures stop at the step that failed: a failed build pod, a render that
+// exits non-zero, and a build that reports no commit.
+func TestBuildLCAFailures(t *testing.T) {
+	ctx := context.Background()
+	t.Run("failed build", func(t *testing.T) {
+		e := buildEnv(t)
+		buildReactors(t, e.Kube.(*kfake.Clientset), corev1.PodFailed, "fatal: couldn't find remote ref nope\n")
+		rb := &renderBuilder{}
+		e.Builder = rb
+		_, err := buildLCA(ctx, e, ns, LCASource{Ref: "nope"}, testReg, &steps{})
+		if err == nil || !strings.Contains(err.Error(), "the LCA build failed: fatal: couldn't find remote ref nope") {
+			t.Errorf("err = %v", err)
+		}
+		if rb.script != "" {
+			t.Error("rendered despite the failed build")
+		}
+	})
+	t.Run("render fails", func(t *testing.T) {
+		e := buildEnv(t)
+		buildReactors(t, e.Kube.(*kfake.Clientset), corev1.PodSucceeded, buildLog)
+		e.Builder = &renderBuilder{err: errors.New("exit status 2")}
+		_, err := buildLCA(ctx, e, ns, LCASource{Ref: "fix"}, testReg, &steps{})
+		if err == nil || !strings.Contains(err.Error(), "rendering LCA's manifests: exit status 2: boom") || !strings.Contains(err.Error(), "Error 2") {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("no builder", func(t *testing.T) {
+		e := testEnv(nil) // no builder pod
+		_, err := buildLCA(ctx, e, ns, LCASource{Ref: "fix"}, testReg, &steps{})
+		if err == nil || !strings.Contains(err.Error(), "builder") {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("no pull secret", func(t *testing.T) {
+		e := testEnv(nil)
+		ready := testBuilder()
+		ready.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}
+		if _, err := e.Kube.CoreV1().Pods(ns).Create(ctx, ready, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := buildLCA(ctx, e, ns, LCASource{Ref: "fix"}, testReg, &steps{})
+		if err == nil || !strings.Contains(err.Error(), "cluster pull secret") {
+			t.Errorf("err = %v", err)
+		}
+	})
 }
