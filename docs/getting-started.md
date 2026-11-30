@@ -25,12 +25,28 @@ the version, which is `--version`.
 
 ## precheck: can this cluster host vSNOs?
 
-All vsno needs is a kubeconfig for a cluster with a bare-metal worker. The host cluster's nodes
-must all report the same architecture, amd64 or arm64: the release payload (`-x86_64` or
-`-aarch64`) and the agent ISO follow it, so the binary's own architecture does not matter — an
-arm64 Mac running an arm64 vsno against an amd64 cluster installs amd64 vSNOs. A cluster whose
-nodes disagree is refused before anything is created, and any other architecture is unsupported.
-It uses `$KUBECONFIG`
+### Requirements
+
+The host cluster must satisfy all of these; precheck verifies them and reports them as a single
+`Host platform` row before the per-worker rows, so a platform that can never work says so once
+instead of as a wall of per-node failures.
+
+- **Architecture**: every node reports the same architecture, `amd64` (x86_64) or `arm64`. The
+  release payload (`-x86_64` or `-aarch64`) and the agent ISO follow the cluster's architecture,
+  so the binary's own architecture does not matter — an arm64 Mac running an arm64 vsno against
+  an amd64 cluster installs amd64 vSNOs. A mixed cluster, or any other architecture, is refused
+  before anything is created.
+- **Operating system**: Linux.
+- **Virtualization**: `/dev/kvm` on each candidate worker — bare metal, or a VM with nested
+  virtualization enabled (slower).
+- **Capacity**: 2 vCPUs × 16 cores and 2 × 32 GiB schedulable on one worker for two vSNOs;
+  one vSNO needs half that.
+- **Storage**: one disk of at least 600 GB that vsno can prove blank (no partitions, filesystems,
+  signatures, holders or mounts) for LVMS, whose storage pool takes the whole disk.
+- **Topology**: a single-node cluster works — its control plane and the vSNOs share the node —
+  but precheck warns, and a cluster with a dedicated worker is preferable.
+
+All vsno needs is a kubeconfig for a cluster with a bare-metal worker. It uses `$KUBECONFIG`
 (or `~/.kube/config`) like `oc` does, or you can pass `--kubeconfig`:
 
 ```bash
@@ -51,6 +67,7 @@ It checks:
 | Area | What |
 |---|---|
 | Access | You are cluster-admin, and the cluster is OpenShift (its version is reported) |
+| Host platform | One architecture vsno can install for (`amd64` or `arm64`), Linux, and whether the only node is also the control plane |
 | Networks | The guest networks (`10.0.2.0/24`, `10.132.0.0/14`, `172.31.0.0/16`) don't overlap the host's pod and service networks |
 | Catalog | `kubevirt-hyperconverged` and `lvms-operator` are available. It picks the LVMS channel that matches the host's version. |
 | Existing state | OpenShift Virtualization or LVMS already installed (and whether their channel offers a newer CSV: `up to date` or `update available`), an existing `lvms-vg-vsno` StorageClass, an existing environment namespace (`-n`, default `vsno`) |

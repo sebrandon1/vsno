@@ -34,8 +34,24 @@ func Run(ctx context.Context, e *Env, req Requirements, opts Options) *Report {
 	e.checkZTP(ctx, r)
 	e.checkSeedRepo(r, req)
 	step.Done(r.Suggested.HostVersion)
+	// The platform verdict comes before the worker rows: on a cluster that can
+	// never host vSNOs those rows are individually right but add up to nothing
+	// a new user can act on, and they are missing entirely when there is no
+	// candidate worker.
+	e.checkPlatform(ctx, r)
 	e.checkNodes(ctx, r, req, opts, storageReady)
 	return r
+}
+
+// checkPlatform records the host-platform verdict: one row, from the nodes'
+// architecture and operating system.
+func (e *Env) checkPlatform(ctx context.Context, r *Report) {
+	nodes, err := e.Kube.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		r.add(Result{Check: "Host platform", Status: Fail, Detail: err.Error()})
+		return
+	}
+	r.add(platformResult(nodes.Items))
 }
 
 func (e *Env) checkNodes(ctx context.Context, r *Report, req Requirements, opts Options, storageReady bool) {
