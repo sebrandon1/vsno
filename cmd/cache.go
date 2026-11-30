@@ -11,6 +11,7 @@ import (
 
 	"github.com/sebrandon1/go-toolbox/cliout"
 	"github.com/sebrandon1/vsno/lib/cache"
+	"github.com/sebrandon1/vsno/lib/cluster"
 	"github.com/sebrandon1/vsno/lib/guest"
 	"github.com/sebrandon1/vsno/lib/kube"
 	"github.com/sebrandon1/vsno/lib/release"
@@ -139,7 +140,11 @@ func runCacheAdd(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	rel, err := release.Resolver{}.Resolve(cmd.Context(), args[0])
+	arch, err := cluster.Architecture(cmd.Context(), env.Kube)
+	if err != nil {
+		return err
+	}
+	rel, err := release.Resolver{Arch: arch}.Resolve(cmd.Context(), args[0])
 	if err != nil {
 		return fmt.Errorf("%w; `vsno cache list` shows what is already mirrored", err)
 	}

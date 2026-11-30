@@ -3,9 +3,12 @@ package cluster
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/sebrandon1/vsno/lib/state"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -135,6 +138,43 @@ func TestCreatedByVsno(t *testing.T) {
 			got, err := CreatedByVsno(ctx, c.kube, "env", c.labels)
 			if got != c.want || (err != nil) != c.wantErr {
 				t.Errorf("got %v, %v; want %v, error %v", got, err, c.want, c.wantErr)
+			}
+		})
+	}
+}
+
+func nodeArch(name, arch string) *corev1.Node {
+	return &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: name}, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{Architecture: arch}}}
+}
+
+func TestArchitecture(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name  string
+		nodes []*corev1.Node
+		want  string
+		err   string
+	}{
+		{"one arch", []*corev1.Node{nodeArch("a", "amd64"), nodeArch("b", "amd64")}, "amd64", ""},
+		{"arm64", []*corev1.Node{nodeArch("a", "arm64")}, "arm64", ""},
+		{"mixed", []*corev1.Node{nodeArch("b", "arm64"), nodeArch("a", "amd64")}, "", `more than one architecture: amd64 (a), arm64 (b)`},
+		{"no nodes", nil, "", "no nodes"},
+		{"unreported", []*corev1.Node{nodeArch("a", "")}, "unknown", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			objs := make([]runtime.Object, len(c.nodes))
+			for i, n := range c.nodes {
+				objs[i] = n
+			}
+			got, err := Architecture(ctx, kfake.NewClientset(objs...))
+			if c.err != "" {
+				if err == nil || !strings.Contains(err.Error(), c.err) {
+					t.Fatalf("Architecture() err = %v, want it to contain %q", err, c.err)
+				}
+				return
+			}
+			if err != nil || got != c.want {
+				t.Errorf("Architecture() = %q, %v; want %q", got, err, c.want)
 			}
 		})
 	}

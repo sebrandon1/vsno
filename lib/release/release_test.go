@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ func server(t *testing.T) Resolver {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/graph", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("channel") != "stable-4.20" || r.URL.Query().Get("arch") != "amd64" {
+		if r.URL.Query().Get("channel") != "stable-4.20" || !slices.Contains([]string{"amd64", "arm64"}, r.URL.Query().Get("arch")) {
 			http.NotFound(w, r)
 			return
 		}
@@ -28,6 +29,9 @@ func server(t *testing.T) Resolver {
 		fmt.Fprint(w, `{"name":"4.22.0-0.nightly-2026-11-10-072952","pullSpec":"registry.ci.openshift.org/ocp/release:4.22.0-0.nightly-2026-11-10-072952"}`)
 	})
 	mux.HandleFunc("/streams/4.23.0-0.nightly/latest", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{}`) })
+	mux.HandleFunc("/streams/4.22.0-0.nightly-arm64/latest", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"name":"4.22.0-0.nightly-arm64-2026-11-30-124030","pullSpec":"registry.ci.openshift.org/ocp/release:4.22.0-0.nightly-arm64-2026-11-30-124030"}`)
+	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return Resolver{HTTP: srv.Client(), GraphURL: srv.URL + "/graph", NightlyURL: srv.URL + "/streams"}
@@ -98,6 +102,61 @@ func TestDefaults(t *testing.T) {
 	var r Resolver
 	if r.graphURL() != DefaultGraphURL || r.nightlyURL() != DefaultNightlyURL {
 		t.Error("empty Resolver must use the public endpoints")
+	}
+	r.Arch = ArchARM64
+	if r.nightlyURL() != DefaultNightlyURLARM64 {
+		t.Errorf("arm64 Resolver's nightly URL = %q, want %q", r.nightlyURL(), DefaultNightlyURLARM64)
+	}
+}
+
+func TestResolveARM64(t *testing.T) {
+	r := server(t)
+	r.Arch = ArchARM64
+	for in, want := range map[string]string{
+		"4.20":         "quay.io/openshift-release-dev/ocp-release:4.20.46-aarch64",
+		"4.20.10":      "quay.io/openshift-release-dev/ocp-release:4.20.10-aarch64",
+		"4.22-nightly": "registry.ci.openshift.org/ocp/release:4.22.0-0.nightly-arm64-2026-11-30-124030",
+	} {
+		got, err := r.Resolve(context.Background(), in)
+		if err != nil || got.Image != want {
+			t.Errorf("Resolve(%q) = %q, %v; want image %q", in, got.Image, err, want)
+		}
+	}
+	// A version outside the channel still names the arm64 pullspec.
+	_, err := r.Resolve(context.Background(), "4.20.99")
+	if err == nil || !strings.Contains(err.Error(), "ocp-release:4.20.99-aarch64") {
+		t.Errorf("err = %v, want it to name the aarch64 pullspec", err)
+	}
+}
+
+func TestResolveArch(t *testing.T) {
+	r := server(t)
+	rel, err := r.ResolveArch(context.Background(), "4.20.10", ArchARM64)
+	if err != nil || rel.Image != "quay.io/openshift-release-dev/ocp-release:4.20.10-aarch64" {
+		t.Errorf("ResolveArch = %+v, %v", rel, err)
+	}
+	if r.Arch != "" {
+		t.Errorf("ResolveArch changed the resolver's Arch to %q; it must resolve a copy", r.Arch)
+	}
+}
+
+func TestResolveUnsupportedArch(t *testing.T) {
+	r := server(t)
+	r.Arch = "s390x"
+	if _, err := r.Resolve(context.Background(), "4.20.46"); err == nil || !strings.Contains(err.Error(), `unsupported release architecture "s390x"`) {
+		t.Errorf("err = %v, want an unsupported-architecture error", err)
+	}
+}
+
+func TestPayloadArch(t *testing.T) {
+	for arch, want := range map[string]string{"": "x86_64", ArchAMD64: "x86_64", ArchARM64: "aarch64"} {
+		got, err := PayloadArch(arch)
+		if err != nil || got != want {
+			t.Errorf("PayloadArch(%q) = %q, %v; want %q", arch, got, err, want)
+		}
+	}
+	if _, err := PayloadArch("ppc64le"); err == nil {
+		t.Error("PayloadArch(\"ppc64le\") = nil error, want one")
 	}
 }
 

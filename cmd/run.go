@@ -16,7 +16,6 @@ import (
 	"github.com/sebrandon1/vsno/lib/kube"
 	"github.com/sebrandon1/vsno/lib/manifests"
 	"github.com/sebrandon1/vsno/lib/precheck"
-	"github.com/sebrandon1/vsno/lib/release"
 	"github.com/sebrandon1/vsno/lib/run"
 	"github.com/sebrandon1/vsno/lib/seed"
 	"github.com/sebrandon1/vsno/lib/setup"
@@ -236,7 +235,10 @@ func runRun(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	resolver := release.Resolver{}
+	resolver, err := archResolver(cmd.Context(), c)
+	if err != nil {
+		return err
+	}
 	env := run.Env{
 		Env: seed.Env{Env: ge},
 		Setup: func(ctx context.Context) error {

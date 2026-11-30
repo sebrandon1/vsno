@@ -71,6 +71,9 @@ type Spec struct {
 	Namespace string
 	Name      string
 	Node      string
+	// Arch is the host cluster's node architecture (amd64 or arm64). The
+	// release payload and the agent ISO follow it.
+	Arch      string
 	Release   release.Release
 	Cores     int
 	MemoryGiB int64

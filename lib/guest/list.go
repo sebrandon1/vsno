@@ -42,6 +42,9 @@ type Env struct {
 	Builder  builder.Runner
 	Resolver interface {
 		Resolve(ctx context.Context, version string) (release.Release, error)
+		// ResolveArch resolves version for the node architecture arch (amd64
+		// or arm64), so a vSNO's payload and ISO match the node it runs on.
+		ResolveArch(ctx context.Context, version, arch string) (release.Release, error)
 	}
 	// Cache mirrors the release into the environment's registry so the guest
 	// installs from it; nil pulls from the internet.

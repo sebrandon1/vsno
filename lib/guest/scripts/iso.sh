@@ -1,8 +1,10 @@
 # Builds the agent ISO for vSNO $1 from release image $2, then serves it as
-# /work/www/$1.iso. stdin is a tar with config/ (the installer's inputs) and
-# pull-secret.json. Prints one progress line per step.
+# /work/www/$1.iso. $3 is the payload's architecture suffix (x86_64 or
+# aarch64; x86_64 when absent), which names the installer's ISO file. stdin is
+# a tar with config/ (the installer's inputs) and pull-secret.json. Prints one
+# progress line per step.
 set -euo pipefail
-name=$1 image=$2
+name=$1 image=$2 arch=${3:-x86_64}
 dir=/work/guests/$name
 rm -rf "$dir"
 mkdir -p "$dir"
@@ -49,6 +51,6 @@ cp -r "$dir/config/." "$dir/build/"
 "$bin" agent create image --dir "$dir/build" --log-level warn
 # Move the ISO rather than copy it: the build directory doesn't need it, and a
 # copy doubles its 1.3 GB.
-mv "$dir/build/agent.x86_64.iso" "/work/www/$name.iso.tmp"
+mv "$dir/build/agent.$arch.iso" "/work/www/$name.iso.tmp"
 mv "/work/www/$name.iso.tmp" "/work/www/$name.iso"
 echo "ISO ready"

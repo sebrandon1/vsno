@@ -5,6 +5,7 @@ package cluster
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sebrandon1/vsno/lib/state"
@@ -50,6 +51,43 @@ func CreatedByVsno(ctx context.Context, kube kubernetes.Interface, ns string, la
 		return false, err
 	}
 	return found, nil
+}
+
+// Architecture is the architecture the cluster's nodes report: amd64 or
+// arm64. It refuses a cluster whose nodes disagree, naming the values, rather
+// than guessing — a vSNO's release payload and agent ISO must match the node
+// they run on, and vsno resolves one payload per cluster.
+func Architecture(ctx context.Context, kube kubernetes.Interface) (string, error) {
+	nodes, err := kube.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return "", fmt.Errorf("listing nodes: %w", err)
+	}
+	if len(nodes.Items) == 0 {
+		return "", fmt.Errorf("the cluster has no nodes, so no architecture")
+	}
+	byArch := map[string][]string{}
+	for _, n := range nodes.Items {
+		arch := n.Status.NodeInfo.Architecture
+		if arch == "" {
+			arch = "unknown"
+		}
+		byArch[arch] = append(byArch[arch], n.Name)
+	}
+	archs := make([]string, 0, len(byArch))
+	for arch := range byArch {
+		archs = append(archs, arch)
+	}
+	slices.Sort(archs)
+	if len(archs) > 1 {
+		parts := make([]string, len(archs))
+		for i, arch := range archs {
+			names := byArch[arch]
+			slices.Sort(names)
+			parts[i] = fmt.Sprintf("%s (%s)", arch, strings.Join(names, ", "))
+		}
+		return "", fmt.Errorf("the cluster's nodes report more than one architecture: %s; vsno needs one", strings.Join(parts, ", "))
+	}
+	return archs[0], nil
 }
 
 // GVRs of the resources setup, status, teardown and precheck use.

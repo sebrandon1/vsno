@@ -22,11 +22,37 @@ import (
 const (
 	DefaultGraphURL   = "https://api.openshift.com/api/upgrades_info/v1/graph"
 	DefaultNightlyURL = "https://amd64.ocp.releases.ci.openshift.org/api/v1/releasestream"
-	releaseRepo       = "quay.io/openshift-release-dev/ocp-release"
-	nightlyRepo       = "registry.ci.openshift.org/ocp/release"
+	// DefaultNightlyURLARM64 is the arm64 release controller. Its streams carry
+	// an -arm64 suffix: 4.22.0-0.nightly-arm64, not 4.22.0-0.nightly.
+	DefaultNightlyURLARM64 = "https://arm64.ocp.releases.ci.openshift.org/api/v1/releasestream"
+	releaseRepo            = "quay.io/openshift-release-dev/ocp-release"
+	nightlyRepo            = "registry.ci.openshift.org/ocp/release"
 	// CIRegistry hosts nightlies; pulling them needs credentials for it.
 	CIRegistry = "registry.ci.openshift.org"
 )
+
+// Architectures vsno can install a vSNO for.
+const (
+	ArchAMD64 = "amd64"
+	ArchARM64 = "arm64"
+)
+
+// DefaultArch is the architecture an empty Resolver.Arch means: every host
+// before vsno read one.
+const DefaultArch = ArchAMD64
+
+// PayloadArch maps a node architecture to the suffix of the release payload's
+// tag (and of the agent ISO's file name). Anything else is refused: vsno
+// builds amd64 and arm64 payloads only.
+func PayloadArch(arch string) (string, error) {
+	switch arch {
+	case "", ArchAMD64:
+		return "x86_64", nil
+	case ArchARM64:
+		return "aarch64", nil
+	}
+	return "", fmt.Errorf("unsupported release architecture %q (vsno builds amd64 and arm64 payloads)", arch)
+}
 
 // Release is a resolved --version.
 type Release struct {
@@ -44,6 +70,10 @@ type Resolver struct {
 	HTTP       *http.Client
 	GraphURL   string
 	NightlyURL string
+	// Arch is the host node architecture to resolve for — amd64 or arm64; empty
+	// means amd64. The payload tag, the update graph's query and the nightly
+	// release stream all follow it.
+	Arch string
 	// RetryDelay is the first backoff before retrying a request that failed
 	// in transit or with a 429 or 5xx; 0 is retry's default (1s).
 	RetryDelay time.Duration
@@ -67,6 +97,11 @@ func (r Resolver) Resolve(ctx context.Context, v string) (Release, error) {
 	// the version, and "unrecognized --version \"4.22.23 \"" helps nobody.
 	v = strings.TrimSpace(v)
 	rel := Release{Requested: v}
+	arch := r.arch()
+	payload, err := PayloadArch(arch)
+	if err != nil {
+		return rel, err
+	}
 	switch {
 	case strings.ContainsAny(v, "/@"):
 		rel.Image = v
@@ -94,7 +129,7 @@ func (r Resolver) Resolve(ctx context.Context, v string) (Release, error) {
 			return rel, fmt.Errorf("no releases in channel stable-%s", v)
 		}
 		rel.Version = versions[len(versions)-1]
-		rel.Image = releaseImage(rel.Version)
+		rel.Image = releaseImage(rel.Version, payload)
 	case reVersion.MatchString(v):
 		m := reVersion.FindStringSubmatch(v)
 		versions, err := r.Stable(ctx, m[1]+"."+m[2])
@@ -103,9 +138,9 @@ func (r Resolver) Resolve(ctx context.Context, v string) (Release, error) {
 		}
 		if !slices.Contains(versions, v) {
 			return rel, fmt.Errorf("%s is not in channel stable-%s.%s; install it from its release image with --version %s",
-				v, m[1], m[2], releaseImage(v))
+				v, m[1], m[2], releaseImage(v, payload))
 		}
-		rel.Version, rel.Image = v, releaseImage(v)
+		rel.Version, rel.Image = v, releaseImage(v, payload)
 	default:
 		return rel, fmt.Errorf("unrecognized --version %q; use %s", v, Forms)
 	}
@@ -127,12 +162,30 @@ func Minor(v string) string {
 	return parts[0] + "." + parts[1]
 }
 
-func releaseImage(v string) string { return releaseRepo + ":" + v + "-x86_64" }
+// releaseImage is the payload's pullspec: the version with its architecture
+// suffix, x86_64 or aarch64.
+func releaseImage(v, payload string) string { return releaseRepo + ":" + v + "-" + payload }
+
+// arch is the architecture to resolve for, with the empty value filled in.
+func (r Resolver) arch() string {
+	if r.Arch == "" {
+		return DefaultArch
+	}
+	return r.Arch
+}
+
+// ResolveArch resolves v for the node architecture arch, leaving r as it is:
+// what a caller that learns the architecture at run time — create's node —
+// needs.
+func (r Resolver) ResolveArch(ctx context.Context, v, arch string) (Release, error) {
+	r.Arch = arch
+	return r.Resolve(ctx, v)
+}
 
 // stable returns the versions in channel stable-<minor>, oldest first.
 // Stable lists minor's releases in its stable channel, oldest first.
 func (r Resolver) Stable(ctx context.Context, minor string) ([]string, error) {
-	u := r.graphURL() + "?" + url.Values{"channel": {"stable-" + minor}, "arch": {"amd64"}}.Encode()
+	u := r.graphURL() + "?" + url.Values{"channel": {"stable-" + minor}, "arch": {r.arch()}}.Encode()
 	var g struct {
 		Nodes []struct {
 			Version string `json:"version"`
@@ -157,7 +210,7 @@ func (r Resolver) latestNightly(ctx context.Context, minor string) (name, pullSp
 		Name     string `json:"name"`
 		PullSpec string `json:"pullSpec"`
 	}
-	stream := minor + ".0-0.nightly"
+	stream := r.streamName(minor)
 	if err := r.get(ctx, r.nightlyURL()+"/"+stream+"/latest", &l); err != nil {
 		return "", "", fmt.Errorf("finding the latest %s: %w", stream, err)
 	}
@@ -204,7 +257,19 @@ func (r Resolver) nightlyURL() string {
 	if r.NightlyURL != "" {
 		return r.NightlyURL
 	}
+	if r.arch() == ArchARM64 {
+		return DefaultNightlyURLARM64
+	}
 	return DefaultNightlyURL
+}
+
+// streamName is minor's nightly release-stream name: the release controller
+// suffixes the arm64 one, 4.22.0-0.nightly-arm64.
+func (r Resolver) streamName(minor string) string {
+	if r.arch() == ArchARM64 {
+		return minor + ".0-0.nightly-arm64"
+	}
+	return minor + ".0-0.nightly"
 }
 
 // Compare orders x.y.z versions numerically: negative when a is older.

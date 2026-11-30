@@ -487,12 +487,18 @@ func mirror(ctx context.Context, e Env, o Options, plan *Plan, names []string, e
 	if e.Cache == nil {
 		return nil
 	}
+	// Mirror what create will install: the payload must be the one for this
+	// cluster's architecture, or create's own resolve would find nothing.
+	arch, err := cluster.Architecture(ctx, e.Kube)
+	if err != nil {
+		return err
+	}
 	var rels []release.Release
 	for _, name := range names {
 		if plan.Restore[name] != "" || slices.ContainsFunc(existing, func(g guest.Guest) bool { return g.Name == name }) {
 			continue
 		}
-		rel, err := e.Resolver.Resolve(ctx, plan.refOf(name))
+		rel, err := e.Resolver.ResolveArch(ctx, plan.refOf(name), arch)
 		if err != nil {
 			return err
 		}
