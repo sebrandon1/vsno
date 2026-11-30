@@ -121,6 +121,12 @@ func (f fakeResolver) Resolve(_ context.Context, v string) (release.Release, err
 	return release.Release{Requested: v, Version: "4.20.46", Image: "quay.io/openshift-release-dev/ocp-release:4.20.46-x86_64"}, nil
 }
 
+// ResolveArch ignores the architecture: these tests are about create, not
+// about which payload a host resolves.
+func (f fakeResolver) ResolveArch(ctx context.Context, v, _ string) (release.Release, error) {
+	return f.Resolve(ctx, v)
+}
+
 // world is a fake cluster with an environment vsno set up.
 type world struct {
 	kube   *kfake.Clientset
@@ -132,8 +138,10 @@ func newWorld(t *testing.T, objs ...runtime.Object) *world {
 	t.Helper()
 	ready := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "builder-1", Labels: map[string]string{"app": "builder"}},
 		Status: corev1.PodStatus{Phase: corev1.PodRunning, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
-	n := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: node}, Status: corev1.NodeStatus{Allocatable: corev1.ResourceList{
-		corev1.ResourceMemory: resource.MustParse("90Gi"), corev1.ResourceCPU: resource.MustParse("104")}}}
+	n := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: node}, Status: corev1.NodeStatus{
+		NodeInfo: corev1.NodeSystemInfo{Architecture: "amd64"},
+		Allocatable: corev1.ResourceList{
+			corev1.ResourceMemory: resource.MustParse("90Gi"), corev1.ResourceCPU: resource.MustParse("104")}}}
 	w := &world{
 		kube: kfake.NewClientset(
 			&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns, Labels: map[string]string{cluster.ManagedByLabel: "vsno"}}},

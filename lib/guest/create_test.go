@@ -41,7 +41,7 @@ func TestCreateNoWait(t *testing.T) {
 		t.Error("no DNS entry")
 	}
 	iso := w.runner.ran("iso.sh")
-	if len(iso) != 1 || iso[0].args[0] != "seed" || iso[0].args[1] != "quay.io/openshift-release-dev/ocp-release:4.20.46-x86_64" {
+	if len(iso) != 1 || iso[0].args[0] != "seed" || iso[0].args[1] != "quay.io/openshift-release-dev/ocp-release:4.20.46-x86_64" || iso[0].args[2] != "x86_64" {
 		t.Fatalf("iso.sh calls = %+v", iso)
 	}
 	// The tarball holds the installer's inputs, the pull secret, and dnsmasq as the guest's resolver.
@@ -49,6 +49,48 @@ func TestCreateNoWait(t *testing.T) {
 		if !strings.Contains(iso[0].stdin, want) {
 			t.Errorf("ISO tarball lacks %q", want)
 		}
+	}
+}
+
+// archResolver records the architecture create resolved the release for.
+type archResolver struct {
+	fakeResolver
+	arches []string
+}
+
+func (r *archResolver) ResolveArch(ctx context.Context, v, arch string) (release.Release, error) {
+	r.arches = append(r.arches, arch)
+	return r.Resolve(ctx, v)
+}
+
+// setArch sets the architecture the environment's node reports.
+func setArch(t *testing.T, w *world, arch string) {
+	t.Helper()
+	n, err := w.kube.CoreV1().Nodes().Get(context.Background(), node, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Status.NodeInfo.Architecture = arch
+	if _, err := w.kube.CoreV1().Nodes().Update(context.Background(), n, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCreateFollowsTheNodeArchitecture(t *testing.T) {
+	w := newWorld(t)
+	setArch(t, w, "arm64")
+	ar := &archResolver{}
+	e := w.env()
+	e.Resolver = ar
+	if _, err := Create(context.Background(), e, createOpts("seed", "4.20")); err != nil {
+		t.Fatal(err)
+	}
+	if len(ar.arches) != 1 || ar.arches[0] != "arm64" {
+		t.Errorf("resolved for architectures %v, want [arm64]", ar.arches)
+	}
+	iso := w.runner.ran("iso.sh")
+	if len(iso) != 1 || iso[0].args[2] != "aarch64" {
+		t.Errorf("iso.sh calls = %+v, want the aarch64 payload suffix", iso)
 	}
 }
 
@@ -86,6 +128,11 @@ func TestCreateRefusals(t *testing.T) {
 		{"exists", func(w *world, _ *Env, _ *CreateOptions) {
 			_ = w.dyn.Tracker().Create(cluster.GVRVirtualMachine, vm("seed", "Running"), ns)
 		}, "vSNO seed already exists"},
+		{"unsupported architecture", func(w *world, _ *Env, _ *CreateOptions) {
+			n, _ := w.kube.CoreV1().Nodes().Get(context.Background(), node, metav1.GetOptions{})
+			n.Status.NodeInfo.Architecture = "s390x"
+			_, _ = w.kube.CoreV1().Nodes().Update(context.Background(), n, metav1.UpdateOptions{})
+		}, "unsupported release architecture"},
 		{"no node", func(w *world, _ *Env, _ *CreateOptions) {
 			// The namespace is still labeled, so it counts as vsno's without the state.
 			_ = w.kube.CoreV1().ConfigMaps(ns).Delete(context.Background(), "vsno-state", metav1.DeleteOptions{})

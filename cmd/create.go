@@ -10,6 +10,7 @@ import (
 	"github.com/sebrandon1/vsno/lib/apply"
 	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/cache"
+	"github.com/sebrandon1/vsno/lib/cluster"
 	"github.com/sebrandon1/vsno/lib/guest"
 	"github.com/sebrandon1/vsno/lib/kube"
 	"github.com/sebrandon1/vsno/lib/release"
@@ -105,6 +106,20 @@ func guestEnvFor(c *kube.Clients, ns string, timeout time.Duration) (guest.Env, 
 	}
 	env.Cache = cacheClient{env: cache.Env{Kube: c.Kube, Dyn: c.Dyn, Config: c.Config, Builder: be}}
 	return env, nil
+}
+
+// archResolver is the release resolver for this cluster: the architecture its
+// nodes report, so the payload and ISO match the node a vSNO installs on. A
+// cluster whose nodes disagree is refused here, before anything is created.
+func archResolver(ctx context.Context, c *kube.Clients) (release.Resolver, error) {
+	arch, err := cluster.Architecture(ctx, c.Kube)
+	if err != nil {
+		return release.Resolver{}, err
+	}
+	if _, err := release.PayloadArch(arch); err != nil {
+		return release.Resolver{}, err
+	}
+	return release.Resolver{Arch: arch}, nil
 }
 
 // cacheClient adapts the cache package to the guest package's interface.

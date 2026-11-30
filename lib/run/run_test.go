@@ -52,6 +52,7 @@ func testEnv(hostVersion string, stable ...string) Env {
 		map[schema.GroupVersionResource]string{precheck.GVRClusterVersion: "ClusterVersionList",
 			cluster.GVRVirtualMachine: "VirtualMachineList"}, cv)
 	kube := kfake.NewClientset(
+		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker-0"}, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{Architecture: "amd64"}}},
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "registry-auth"}, Data: map[string][]byte{"username": []byte("u"), "password": []byte("p")}},
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "registry-ca"}, Data: map[string][]byte{"ca.crt": []byte("CA")}},
 	)
@@ -332,8 +333,10 @@ func TestRunStopsAtAFailedStage(t *testing.T) {
 // resources guest.List and the density check read.
 func withNode(t *testing.T, e Env, memory string) Env {
 	t.Helper()
-	n := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker-0"}, Status: corev1.NodeStatus{Allocatable: corev1.ResourceList{
-		corev1.ResourceMemory: resource.MustParse(memory), corev1.ResourceCPU: resource.MustParse("104")}}}
+	n := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker-0"}, Status: corev1.NodeStatus{
+		NodeInfo: corev1.NodeSystemInfo{Architecture: "amd64"},
+		Allocatable: corev1.ResourceList{
+			corev1.ResourceMemory: resource.MustParse(memory), corev1.ResourceCPU: resource.MustParse("104")}}}
 	kube := kfake.NewClientset(n)
 	if err := state.Save(context.Background(), kube, ns, &state.State{Node: "worker-0"}); err != nil {
 		t.Fatal(err)
@@ -614,6 +617,10 @@ type fakeResolver struct{}
 
 func (fakeResolver) Resolve(_ context.Context, v string) (release.Release, error) {
 	return release.Release{Requested: v, Version: v, Image: "quay.io/release:" + v}, nil
+}
+
+func (f fakeResolver) ResolveArch(ctx context.Context, v, _ string) (release.Release, error) {
+	return f.Resolve(ctx, v)
 }
 
 // meetingCache records what it is asked to mirror; want of them must be in

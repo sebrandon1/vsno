@@ -338,11 +338,8 @@ func prepare(ctx context.Context, e Env, o CreateOptions) (Spec, Secrets, string
 	if err := checkEnvironment(ctx, e, o.Namespace); err != nil {
 		return s, sec, "", err
 	}
-	switch _, err := e.Dyn.Resource(cluster.GVRVirtualMachine).Namespace(o.Namespace).Get(ctx, o.Name, metav1.GetOptions{}); {
-	case err == nil:
-		return s, sec, "", fmt.Errorf("vSNO %s already exists; `vsno delete %s` first, or pick another name", o.Name, o.Name)
-	case !apierrors.IsNotFound(err):
-		return s, sec, "", fmt.Errorf("checking for vSNO %s: %w", o.Name, err)
+	if err := checkNotExists(ctx, e, o.Namespace, o.Name); err != nil {
+		return s, sec, "", err
 	}
 	if s.Node == "" {
 		st, _, err := state.Load(ctx, e.Kube, o.Namespace)
@@ -353,10 +350,13 @@ func prepare(ctx context.Context, e Env, o CreateOptions) (Spec, Secrets, string
 			return s, sec, "", fmt.Errorf("no node recorded for %s; pass --node", o.Namespace)
 		}
 	}
+	var err error
+	if s.Arch, err = hostArch(ctx, e); err != nil {
+		return s, sec, "", err
+	}
 	if err := checkCapacity(ctx, e, s); err != nil {
 		return s, sec, "", err
 	}
-	var err error
 	if s.Snapshot = o.Snapshot; s.Snapshot != "" {
 		// A restore brings the release with the disk: no ISO, no mirror, and
 		// the version is the one the snapshot was taken at.
@@ -364,7 +364,7 @@ func prepare(ctx context.Context, e Env, o CreateOptions) (Spec, Secrets, string
 			return s, sec, "", err
 		}
 		s.Release.Requested = s.Release.Version
-	} else if s.Release, err = e.Resolver.Resolve(ctx, o.Version); err != nil {
+	} else if s.Release, err = e.Resolver.ResolveArch(ctx, o.Version, s.Arch); err != nil {
 		return s, sec, "", err
 	}
 	if s.Snapshot == "" {
@@ -377,6 +377,31 @@ func prepare(ctx context.Context, e Env, o CreateOptions) (Spec, Secrets, string
 		return s, sec, "", fmt.Errorf("reading the dnsmasq Service: %w", err)
 	}
 	return s, sec, svc.Spec.ClusterIP, nil
+}
+
+// checkNotExists refuses a name a vSNO already uses.
+func checkNotExists(ctx context.Context, e Env, ns, name string) error {
+	switch _, err := e.Dyn.Resource(cluster.GVRVirtualMachine).Namespace(ns).Get(ctx, name, metav1.GetOptions{}); {
+	case err == nil:
+		return fmt.Errorf("vSNO %s already exists; `vsno delete %s` first, or pick another name", name, name)
+	case !apierrors.IsNotFound(err):
+		return fmt.Errorf("checking for vSNO %s: %w", name, err)
+	}
+	return nil
+}
+
+// hostArch is the cluster's one node architecture, validated. The payload and
+// the ISO follow it, so an unsupported architecture fails here, before
+// anything is created.
+func hostArch(ctx context.Context, e Env) (string, error) {
+	arch, err := cluster.Architecture(ctx, e.Kube)
+	if err != nil {
+		return "", err
+	}
+	if _, err := release.PayloadArch(arch); err != nil {
+		return "", err
+	}
+	return arch, nil
 }
 
 // checkEnvironment requires an environment vsno set up, with a ready builder.
@@ -524,11 +549,17 @@ func buildISO(ctx context.Context, e Env, s Spec, dnsIP string, sec Secrets, ps 
 	if err != nil {
 		return "", err
 	}
+	// iso.sh moves the installer's agent.<payload>.iso: the payload's suffix
+	// is the architecture's (x86_64 or aarch64).
+	payload, err := release.PayloadArch(s.Arch)
+	if err != nil {
+		return "", err
+	}
 	pr, pw := io.Pipe()
 	var stderr bytes.Buffer
 	done := make(chan error, 1)
 	go func() {
-		err := e.Builder.Run(ctx, script("iso.sh"), []string{s.Name, s.Release.Image},
+		err := e.Builder.Run(ctx, script("iso.sh"), []string{s.Name, s.Release.Image, payload},
 			builder.IO{Stdin: bytes.NewReader(tarball), Stdout: pw, Stderr: &stderr})
 		_ = pw.CloseWithError(err)
 		done <- err

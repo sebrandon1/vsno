@@ -25,7 +25,12 @@ the version, which is `--version`.
 
 ## precheck: can this cluster host vSNOs?
 
-All vsno needs is a kubeconfig for a cluster with a bare-metal worker. It uses `$KUBECONFIG`
+All vsno needs is a kubeconfig for a cluster with a bare-metal worker. The host cluster's nodes
+must all report the same architecture, amd64 or arm64: the release payload (`-x86_64` or
+`-aarch64`) and the agent ISO follow it, so the binary's own architecture does not matter — an
+arm64 Mac running an arm64 vsno against an amd64 cluster installs amd64 vSNOs. A cluster whose
+nodes disagree is refused before anything is created, and any other architecture is unsupported.
+It uses `$KUBECONFIG`
 (or `~/.kube/config`) like `oc` does, or you can pass `--kubeconfig`:
 
 ```bash
