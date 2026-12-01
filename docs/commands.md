@@ -479,6 +479,7 @@ unless `--yes`. Each stage reuses what's there, so running it again after a stop
 | `--cores <n>` | vCPUs per vSNO (default as `vsno create`) |
 | `--memory <gib>` | GiB of memory per vSNO (default as `vsno create`) |
 | `--device <path>` | Disk for LVM Storage on the node, as `vsno setup --device` (default: precheck's pick). It was `--disk`, which still works and warns |
+| `--force-disk` | Erase a disk the probe cannot prove is blank, as `vsno setup --force-disk` |
 | `--lca-ref <ref>` | Build LCA from this ref and use it on both vSNOs |
 | `--lca-repo <url>` | The git repository `--lca-ref` is in |
 | `--lca-image <image>` | Use this prebuilt LCA image on both vSNOs |
