@@ -33,9 +33,6 @@ func Disable() {
 // Enabled reports whether tracing is on.
 func Enabled() bool { return sink.Load() != nil }
 
-// Logf traces one formatted line.
-func Logf(format string, a ...any) { Line(fmt.Sprintf(format, a...)) }
-
 // Line traces one line. Repeated identical lines are counted rather than
 // repeated, and an empty line is dropped.
 func Line(s string) {

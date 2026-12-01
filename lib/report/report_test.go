@@ -73,7 +73,7 @@ func TestReportMarshalHasNoSecrets(t *testing.T) {
 	rep := &Report{
 		Namespace: "vsno",
 		Status:    &status.Report{Namespace: "vsno", Exists: true, Registry: "registry.vsno.svc:5000"},
-		VSNOs:     []guest.Guest{{Name: "a", State: guest.Ready, IBU: "Upgrade done"}},
+		VSNOs:     []guest.Guest{{Name: "a", State: guest.Ready, IBU: "Upgrade", IBUCompleted: true}},
 		Cache:     &cache.Report{Used: 1, Total: 2, Entries: []cache.Entry{{Version: "4.22.22", Repo: "ocp/release/aa"}}},
 		Seeds:     []seed.Image{{Ref: "reg/seeds/a:4.22.22", From: "a", Tag: "4.22.22"}},
 	}

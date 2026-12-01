@@ -156,14 +156,14 @@ func fitLine(head, detail, tail string, width int) string {
 		return line
 	}
 	if room := width - VisibleWidth(head) - VisibleWidth(tail) - 1; detail != "" && room >= 2 {
-		return head + " " + Truncate(detail, room) + tail
+		return head + " " + truncate(detail, room) + tail
 	}
-	return Truncate(StripANSI(head+tail), width) // too narrow even without the detail
+	return truncate(StripANSI(head+tail), width) // too narrow even without the detail
 }
 
-// Truncate shortens s to at most width characters, ending in "…". A width
+// truncate shortens s to at most width characters, ending in "…". A width
 // below 1 leaves s unchanged.
-func Truncate(s string, width int) string {
+func truncate(s string, width int) string {
 	r := []rune(s)
 	if width < 1 || len(r) <= width {
 		return s

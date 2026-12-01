@@ -41,7 +41,7 @@ func TestCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := vm.GetAnnotations()[AnnSeedImage]; got != wantImage {
+	if got := vm.GetAnnotations()[annSeedImage]; got != wantImage {
 		t.Errorf("recorded seed = %q, want %q", got, wantImage)
 	}
 	if v, ok := vm.GetAnnotations()[guest.AnnSeeding]; ok {
@@ -334,5 +334,46 @@ func TestCreateStopsTheVSNO(t *testing.T) {
 	}
 	if running, _, _ := unstructured.NestedBool(vm.Object, "spec", "running"); running {
 		t.Errorf("the VM was not stopped: %v", vm.Object["spec"])
+	}
+}
+
+func TestInstalledLCA(t *testing.T) {
+	ctx := context.Background()
+	const depKey = "get deployments lifecycle-agent-controller-manager -n openshift-lifecycle-agent --ignore-not-found"
+	const csvKey = "get clusterserviceversions -n openshift-lifecycle-agent --ignore-not-found"
+	dep := func(image string) resp {
+		return resp{Out: `{"spec":{"template":{"spec":{"containers":[{"name":"manager","image":"` + image + `"}]}}}}`}
+	}
+	oneCSV := resp{Out: `{"items":[{"metadata":{"name":"lifecycle-agent.v4.20.7"},"status":{"phase":"Succeeded"}}]}`}
+
+	cases := []struct {
+		name  string
+		oc    map[string][]resp
+		want  string
+		isErr bool
+	}{
+		{"deployment names the image", map[string][]resp{depKey: {dep("quay.io/lca:next")}}, "quay.io/lca:next", false},
+		{"deployment without an image falls back to the CSV", map[string][]resp{depKey: {dep("")}, csvKey: {oneCSV}}, "lifecycle-agent.v4.20.7", false},
+		{"unreadable deployment falls back to the CSV", map[string][]resp{depKey: {{Err: errors.New("api down")}}, csvKey: {oneCSV}}, "lifecycle-agent.v4.20.7", false},
+		{"both reads fail", map[string][]resp{depKey: {{Err: errors.New("api down")}}, csvKey: {{Err: errors.New("api down")}}}, "", true},
+		{"no LCA at all", nil, "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fa := &fakeAccess{OcReplies: c.oc}
+			got, err := InstalledLCA(ctx, fa)
+			if (err != nil) != c.isErr {
+				t.Fatalf("err = %v, want error %v", err, c.isErr)
+			}
+			if got != c.want {
+				t.Errorf("InstalledLCA = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestRoomFloorsAreOrdered(t *testing.T) {
+	if RoomFail() <= 0 || RoomWarn() <= RoomFail() {
+		t.Errorf("floors: fail=%d warn=%d, want 0 < fail < warn", RoomFail(), RoomWarn())
 	}
 }

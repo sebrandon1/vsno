@@ -179,3 +179,20 @@ func TestArchitecture(t *testing.T) {
 		})
 	}
 }
+
+func TestCSVPhase(t *testing.T) {
+	ctx := context.Background()
+	dyn := fakeDyn(csv(CNVNamespace, "op.v1", "Installing"))
+	if got, err := CSVPhase(ctx, dyn, CNV, "op.v1"); err != nil || got != "Installing" {
+		t.Errorf("CSVPhase(existing) = %q %v, want Installing", got, err)
+	}
+	if got, err := CSVPhase(ctx, dyn, CNV, "missing"); err != nil || got != "" {
+		t.Errorf("CSVPhase(missing) = %q %v, want empty", got, err)
+	}
+	dyn.PrependReactor("get", "clusterserviceversions", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("api down")
+	})
+	if _, err := CSVPhase(ctx, dyn, CNV, "op.v1"); err == nil {
+		t.Error("CSVPhase should report a read error")
+	}
+}

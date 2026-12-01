@@ -53,7 +53,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if _, ok := got.Last("upgrade"); ok {
 		t.Error("Last of an unrecorded stage should be false")
 	}
-	cm, _ := k.CoreV1().ConfigMaps("vsno").Get(ctx, ConfigMapName, metav1.GetOptions{})
+	cm, _ := k.CoreV1().ConfigMaps("vsno").Get(ctx, configMapName, metav1.GetOptions{})
 	if cm.Labels["app.kubernetes.io/managed-by"] != "vsno" {
 		t.Errorf("labels = %v", cm.Labels)
 	}
@@ -61,7 +61,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 
 func TestSaveFillsNilData(t *testing.T) {
 	ctx := context.Background()
-	k := fake.NewClientset(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: ConfigMapName, Namespace: "vsno"}})
+	k := fake.NewClientset(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: configMapName, Namespace: "vsno"}})
 	if err := Save(ctx, k, "vsno", &State{Node: "n"}); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestRecordKeepsRecentHistory(t *testing.T) {
 
 func TestLoadErrors(t *testing.T) {
 	ctx := context.Background()
-	bad := fake.NewClientset(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: ConfigMapName, Namespace: "vsno"}, Data: map[string]string{key: "{"}})
+	bad := fake.NewClientset(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: configMapName, Namespace: "vsno"}, Data: map[string]string{key: "{"}})
 	if _, found, err := Load(ctx, bad, "vsno"); err == nil || !found {
 		t.Errorf("corrupt state: found=%v err=%v", found, err)
 	}
@@ -100,7 +100,7 @@ func TestLoadErrors(t *testing.T) {
 }
 
 func TestSaveUpdateError(t *testing.T) {
-	k := fake.NewClientset(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: ConfigMapName, Namespace: "vsno"}})
+	k := fake.NewClientset(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: configMapName, Namespace: "vsno"}})
 	k.PrependReactor("update", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("conflict")
 	})
@@ -119,7 +119,7 @@ func TestMutateRetriesOnConflict(t *testing.T) {
 	k.PrependReactor("update", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
 		if updates == 0 {
 			updates++
-			return true, nil, apierrors.NewConflict(schema.GroupResource{Resource: "configmaps"}, ConfigMapName, errors.New("changed"))
+			return true, nil, apierrors.NewConflict(schema.GroupResource{Resource: "configmaps"}, configMapName, errors.New("changed"))
 		}
 		return false, nil, nil
 	})
@@ -139,7 +139,7 @@ func TestMutateRetriesOnAlreadyExists(t *testing.T) {
 	k.PrependReactor("create", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
 		if creates == 0 {
 			creates++
-			return true, nil, apierrors.NewAlreadyExists(schema.GroupResource{Resource: "configmaps"}, ConfigMapName)
+			return true, nil, apierrors.NewAlreadyExists(schema.GroupResource{Resource: "configmaps"}, configMapName)
 		}
 		return false, nil, nil
 	})

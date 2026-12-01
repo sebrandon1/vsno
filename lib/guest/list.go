@@ -88,8 +88,10 @@ type Guest struct {
 	Created   time.Time `json:"created"`
 	// Unhealthy counts ClusterOperators that are Degraded or not Available, once known.
 	Unhealthy *int `json:"unhealthyOperators,omitempty"`
-	// IBU is the Image Based Upgrade stage, such as "Upgrade done"; "" when idle.
+	// IBU is the Image Based Upgrade stage's name, such as "Upgrade"; "" when idle.
 	IBU string `json:"ibu,omitempty"`
+	// IBUCompleted is true once LCA finished the stage IBU names.
+	IBUCompleted bool `json:"ibuCompleted,omitempty"`
 	// LCA is where its LCA came from when built from a ref; "" for the catalog's.
 	LCA string `json:"lca,omitempty"`
 	// Cached is true when the guest installed from the registry mirror.
@@ -153,7 +155,7 @@ func List(ctx context.Context, e Env, ns string) ([]Guest, error) {
 		}
 		out, obs = append(out, g), append(obs, o)
 	}
-	probes, perr := Probes(ctx, e.Builder, targets)
+	probes, perr := probeAll(ctx, e.Builder, targets)
 	for i := range out {
 		if p, ok := probes[out[i].Name]; ok {
 			obs[i].Probe = p
@@ -241,7 +243,9 @@ func finish(g *Guest, o *Observed) {
 		}
 	}
 	g.Unhealthy = p.Unhealthy
-	g.IBU = p.IBU.Text()
+	if p.IBU != nil && p.IBU.Stage != "Idle" {
+		g.IBU, g.IBUCompleted = p.IBU.Stage, p.IBU.Completed
+	}
 }
 
 // abandonGrace is how long a Service may wait for its VM before it is taken to
@@ -353,9 +357,9 @@ func observe(ctx context.Context, e Env, vm *unstructured.Unstructured) (Guest, 
 		}
 	}
 	g.Node, _, _ = unstructured.NestedString(vm.Object, "spec", "template", "spec", "nodeSelector", "kubernetes.io/hostname")
-	g.Cached = ann[AnnCached] == "true"
+	g.Cached = ann[annCached] == "true"
 	g.LCA = ann[AnnLCASource]
-	g.Timings = Timings{ISO: ann[AnnTimingISO], Install: ann[AnnTimingInstall], Reboot: ann[AnnTimingReboot], Available: ann[AnnTimingAvailable]}
+	g.Timings = Timings{ISO: ann[annTimingISO], Install: ann[annTimingInstall], Reboot: ann[annTimingReboot], Available: ann[annTimingAvailable]}
 
 	o := Observed{VMStatus: nested(vm, "status", "printableStatus"), WantsRunning: wantsRunning(vm)}
 	if e.Now != nil {
@@ -406,8 +410,8 @@ func gib(s string) int64 {
 	return q.Value() >> 30
 }
 
-// Probes runs probe.sh for targets (name → Service IP) in the builder.
-func Probes(ctx context.Context, b builder.Runner, targets map[string]string) (map[string]*Probe, error) {
+// probeAll runs probe.sh for targets (name → Service IP) in the builder.
+func probeAll(ctx context.Context, b builder.Runner, targets map[string]string) (map[string]*Probe, error) {
 	if len(targets) == 0 || b == nil {
 		return nil, nil
 	}

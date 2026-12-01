@@ -113,8 +113,8 @@ func TestTruncate(t *testing.T) {
 		{"anything", -1, "anything"},
 		{"ab", 1, "…"},
 	} {
-		if got := Truncate(c.in, c.width); got != c.want {
-			t.Errorf("Truncate(%q, %d) = %q, want %q", c.in, c.width, got, c.want)
+		if got := truncate(c.in, c.width); got != c.want {
+			t.Errorf("truncate(%q, %d) = %q, want %q", c.in, c.width, got, c.want)
 		}
 	}
 }

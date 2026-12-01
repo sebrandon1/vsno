@@ -316,13 +316,14 @@ func lcaText(src string) string {
 
 // detailText is a vSNO's detail, led by its IBU stage when one is under way.
 func detailText(g guest.Guest) string {
+	ibu := g.IBUText()
 	switch {
-	case g.IBU == "":
+	case ibu == "":
 		return g.Detail
 	case g.Detail == "":
-		return "IBU " + g.IBU
+		return "IBU " + ibu
 	}
-	return "IBU " + g.IBU + "; " + g.Detail
+	return "IBU " + ibu + "; " + g.Detail
 }
 
 // yesNo is "yes" or "-" for a measurement that may not have happened.

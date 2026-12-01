@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	// ConfigMapName holds the state in the environment's namespace.
-	ConfigMapName = "vsno-state"
+	// configMapName holds the state in the environment's namespace.
+	configMapName = "vsno-state"
 	key           = "state.json"
 )
 
@@ -148,16 +148,16 @@ func (s *State) Last(name string) (Stage, bool) {
 // Load reads the state. A missing ConfigMap (or namespace) returns an empty
 // State and found=false.
 func Load(ctx context.Context, kube kubernetes.Interface, ns string) (st *State, found bool, err error) {
-	cm, err := kube.CoreV1().ConfigMaps(ns).Get(ctx, ConfigMapName, metav1.GetOptions{})
+	cm, err := kube.CoreV1().ConfigMaps(ns).Get(ctx, configMapName, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return &State{}, false, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("reading %s/%s: %w", ns, ConfigMapName, err)
+		return nil, false, fmt.Errorf("reading %s/%s: %w", ns, configMapName, err)
 	}
 	st = &State{}
 	if err := json.Unmarshal([]byte(cm.Data[key]), st); err != nil {
-		return nil, true, fmt.Errorf("parsing %s/%s: %w", ns, ConfigMapName, err)
+		return nil, true, fmt.Errorf("parsing %s/%s: %w", ns, configMapName, err)
 	}
 	return st, true, nil
 }
@@ -198,10 +198,10 @@ func saveOnce(ctx context.Context, kube kubernetes.Interface, ns string, st *Sta
 		return err
 	}
 	cms := kube.CoreV1().ConfigMaps(ns)
-	cm, err := cms.Get(ctx, ConfigMapName, metav1.GetOptions{})
+	cm, err := cms.Get(ctx, configMapName, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		_, err = cms.Create(ctx, &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: ConfigMapName, Namespace: ns, Labels: map[string]string{"app.kubernetes.io/managed-by": "vsno"}},
+			ObjectMeta: metav1.ObjectMeta{Name: configMapName, Namespace: ns, Labels: map[string]string{"app.kubernetes.io/managed-by": "vsno"}},
 			Data:       map[string]string{key: string(b)},
 		}, metav1.CreateOptions{})
 		return wrap(err, ns)
@@ -221,5 +221,5 @@ func wrap(err error, ns string) error {
 	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("writing %s/%s: %w", ns, ConfigMapName, err)
+	return fmt.Errorf("writing %s/%s: %w", ns, configMapName, err)
 }

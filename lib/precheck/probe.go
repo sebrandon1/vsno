@@ -10,12 +10,12 @@ import (
 	"strings"
 )
 
-// ProbeScript runs on a node (via chroot /host) and prints KEY=VALUE lines.
+// probeScript runs on a node (via chroot /host) and prints KEY=VALUE lines.
 //
 //go:embed probe.sh
-var ProbeScript string
+var probeScript string
 
-// NodeHardware is the parsed output of ProbeScript.
+// NodeHardware is the parsed output of probeScript.
 type NodeHardware struct {
 	Product        string
 	Virt           string // systemd-detect-virt output; "none" on bare metal
@@ -286,7 +286,7 @@ func devAndRest(val string) (dev, rest string, ok bool) {
 	return dev, strings.TrimSpace(rest), ok
 }
 
-// ParseProbe parses ProbeScript output.
+// ParseProbe parses probeScript output.
 func ParseProbe(out string) (NodeHardware, error) {
 	var hw NodeHardware
 	st := newProbeDiskState()

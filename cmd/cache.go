@@ -17,6 +17,7 @@ import (
 	"github.com/sebrandon1/vsno/lib/release"
 	"github.com/sebrandon1/vsno/lib/seed"
 	"github.com/sebrandon1/vsno/lib/ui"
+	"github.com/sebrandon1/vsno/lib/units"
 	"github.com/spf13/cobra"
 )
 
@@ -201,7 +202,7 @@ func reportCacheAdd(cmd *cobra.Command, p *cache.Prepared, asked string, ps *ui.
 	default:
 		done("mirrored in " + ui.FormatElapsed(p.Elapsed))
 		fmt.Fprintf(w, "%s Mirrored %s into %s: %s in %s (%s).\n", pal.Icon("✓"), p.Image, p.Repo,
-			bytesText(p.SizeBytes), ui.FormatElapsed(p.Elapsed), cache.Rate(p.SizeBytes, p.Elapsed))
+			units.Bytes(p.SizeBytes), ui.FormatElapsed(p.Elapsed), cache.Rate(p.SizeBytes, p.Elapsed))
 		if p.Signatures != "" {
 			fmt.Fprintf(w, "  %s\n", pal.Dim("signatures: "+p.Signatures))
 		}
@@ -246,7 +247,7 @@ func runCachePrune(cmd *cobra.Command, args []string) error {
 	case len(res.Removed) > 0:
 		fmt.Fprintf(w, "%s Removed %d cached release(s)", pal.Icon("✓"), len(res.Removed))
 		if res.Freed > 0 {
-			fmt.Fprintf(w, ", freeing %s", bytesText(res.Freed))
+			fmt.Fprintf(w, ", freeing %s", units.Bytes(res.Freed))
 		}
 		fmt.Fprintln(w)
 	case !shown && !res.Plan.Empty():
@@ -298,7 +299,7 @@ func runCacheGC(cmd *cobra.Command, _ []string) error {
 	}
 	freed := "nothing was left to free"
 	if res.Freed > 0 {
-		freed = "freeing " + bytesText(res.Freed)
+		freed = "freeing " + units.Bytes(res.Freed)
 	}
 	fmt.Fprintf(w, "%s Collected the registry's garbage in %s, %s.\n", pal.Icon("✓"), elapsed, freed)
 	return nil
@@ -345,11 +346,11 @@ func renderGCDryRun(w io.Writer, r gcReport, pal ui.Palette) error {
 	if outputFormat == formatJSON {
 		return cliout.PrintJSON(w, r)
 	}
-	fmt.Fprintf(w, "The registry's volume holds %s of %s.\n", bytesText(r.Used), bytesText(r.Total))
+	fmt.Fprintf(w, "The registry's volume holds %s of %s.\n", units.Bytes(r.Used), units.Bytes(r.Total))
 	switch {
 	case r.Freeable > 0:
 		fmt.Fprintf(w, "Tagged releases and seed images take %s, so the collector would free about %s.\n",
-			bytesText(r.Tagged), bytesText(r.Freeable))
+			units.Bytes(r.Tagged), units.Bytes(r.Freeable))
 	case r.Tagged <= r.Used:
 		fmt.Fprintln(w, "The releases and seed images vsno has tagged account for it, so there is nothing to collect.")
 	default:
@@ -357,7 +358,7 @@ func renderGCDryRun(w io.Writer, r gcReport, pal ui.Palette) error {
 		// can exceed the volume. Saying "nothing to free" would be a guess.
 		fmt.Fprintf(w, "The tagged images add up to %s, more than the volume: they share layers, so this "+
 			"measurement cannot say what a collection would free. The collector frees whatever no tag "+
-			"references, which is usually little.\n", bytesText(r.Tagged))
+			"references, which is usually little.\n", units.Bytes(r.Tagged))
 	}
 	fmt.Fprintln(w, pal.Dim("\nDry run: the registry was not stopped and nothing was changed."))
 	return nil
@@ -365,9 +366,9 @@ func renderGCDryRun(w io.Writer, r gcReport, pal ui.Palette) error {
 
 func renderCachePlan(w io.Writer, p *cache.PrunePlan, pal ui.Palette) {
 	for _, e := range p.Entries {
-		fmt.Fprintf(w, "  %s %s  %s  %s\n", pal.Red("remove"), orDash(e.Version), e.Repo, pal.Dim(bytesText(e.SizeBytes)))
+		fmt.Fprintf(w, "  %s %s  %s  %s\n", pal.Red("remove"), orDash(e.Version), e.Repo, pal.Dim(units.Bytes(e.SizeBytes)))
 	}
-	fmt.Fprintf(w, "\n%s\n", pal.Dim("Frees about "+bytesText(p.Bytes)+" once the registry's garbage is collected."))
+	fmt.Fprintf(w, "\n%s\n", pal.Dim("Frees about "+units.Bytes(p.Bytes)+" once the registry's garbage is collected."))
 }
 
 // releaseUsers maps a release image to the vSNOs running it from the mirror.
@@ -439,13 +440,12 @@ func renderCache(w io.Writer, rep *cache.Report, now time.Time, pal ui.Palette) 
 	var t ui.Table
 	t.Row(pal.Bold("VERSION"), pal.Bold("STATE"), pal.Bold("PROGRESS"), pal.Bold("IMAGE"), pal.Bold("SIZE"), pal.Bold("MIRRORED"), pal.Bold("LAST USED"), pal.Bold("VSNOS"))
 	for _, e := range rep.Entries {
-		t.Row(orDash(e.Version), e.StateText(), progressText(e), e.Image, bytesText(e.SizeBytes),
+		t.Row(orDash(e.Version), e.StateText(), progressText(e), e.Image, units.Bytes(e.SizeBytes),
 			ageSince(now, e.Mirrored), ageSince(now, e.LastUsed), joinItems(e.Users))
 	}
 	t.Write(w)
 	if rep.Total > 0 {
-		fmt.Fprintf(w, "\nregistry volume: %s of %s used, %s free\n",
-			bytesText(rep.Used), bytesText(rep.Total), bytesText(rep.Total-rep.Used))
+		fmt.Fprintf(w, "\nregistry volume: %s\n", volumeLine(rep.Used, rep.Total))
 	}
 	return nil
 }

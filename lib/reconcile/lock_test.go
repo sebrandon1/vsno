@@ -23,7 +23,7 @@ func leaseAt(who string, renew time.Time) *coordinationv1.Lease {
 	at := metav1.NewMicroTime(renew)
 	secs := int32(leaseSeconds)
 	l := &coordinationv1.Lease{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: LeaseName},
+		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: leaseName},
 		Spec:       coordinationv1.LeaseSpec{LeaseDurationSeconds: &secs, RenewTime: &at},
 	}
 	if who != "" {
@@ -34,7 +34,7 @@ func leaseAt(who string, renew time.Time) *coordinationv1.Lease {
 
 func getLease(t *testing.T, k *kfake.Clientset) (*coordinationv1.Lease, error) {
 	t.Helper()
-	return k.CoordinationV1().Leases(ns).Get(context.Background(), LeaseName, metav1.GetOptions{})
+	return k.CoordinationV1().Leases(ns).Get(context.Background(), leaseName, metav1.GetOptions{})
 }
 
 func TestAcquireCreatesAndReleasesTheLease(t *testing.T) {
@@ -104,7 +104,7 @@ func TestAcquireReportsAConflictAsTaken(t *testing.T) {
 	k := kfake.NewClientset(leaseAt("", t0))
 	k.PrependReactor("update", "leases", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewConflict(
-			schema.GroupResource{Group: "coordination.k8s.io", Resource: "leases"}, LeaseName,
+			schema.GroupResource{Group: "coordination.k8s.io", Resource: "leases"}, leaseName,
 			errors.New("the object has been modified"))
 	})
 	release, blocked, warning := acquire(context.Background(), k, ns, t0)
@@ -122,7 +122,7 @@ func TestAcquireReportsAConflictAsTaken(t *testing.T) {
 // A user who cannot use leases at all still sweeps, with an advisory item.
 func TestAcquireWarnsWhenLeasesAreForbidden(t *testing.T) {
 	k := kfake.NewClientset()
-	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "coordination.k8s.io", Resource: "leases"}, LeaseName, errors.New("no leases for you"))
+	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "coordination.k8s.io", Resource: "leases"}, leaseName, errors.New("no leases for you"))
 	k.PrependReactor("get", "leases", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, forbidden
 	})

@@ -15,9 +15,9 @@ import (
 	"github.com/sebrandon1/vsno/lib/precheck"
 )
 
-// LeaseName is the advisory lock two prunes take, so they do not both plan the
+// leaseName is the advisory lock two prunes take, so they do not both plan the
 // same deletion. A report-only sweep takes nothing: it changes nothing.
-const LeaseName = "vsno-reconcile"
+const leaseName = "vsno-reconcile"
 
 // leaseSeconds is how long a holder is trusted without renewing. A sweep is
 // bounded by Options.Timeout, well under this.
@@ -30,11 +30,11 @@ const leaseSeconds = 60
 func acquire(ctx context.Context, kube kubernetes.Interface, ns string, now time.Time) (release func(), blocked, warning *Item) {
 	me := holder()
 	c := kube.CoordinationV1().Leases(ns)
-	l, err := c.Get(ctx, LeaseName, metav1.GetOptions{})
+	l, err := c.Get(ctx, leaseName, metav1.GetOptions{})
 	switch {
 	case apierrors.IsNotFound(err):
 		_, cerr := c.Create(ctx, &coordinationv1.Lease{
-			ObjectMeta: metav1.ObjectMeta{Name: LeaseName, Namespace: ns, Labels: map[string]string{cluster.ManagedByLabel: "vsno"}},
+			ObjectMeta: metav1.ObjectMeta{Name: leaseName, Namespace: ns, Labels: map[string]string{cluster.ManagedByLabel: "vsno"}},
 			Spec:       leaseSpec(me, now),
 		}, metav1.CreateOptions{})
 		if cerr != nil {
@@ -95,7 +95,7 @@ func holderOf(l *coordinationv1.Lease) string {
 func releaseLease(kube kubernetes.Interface, ns string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = kube.CoordinationV1().Leases(ns).Delete(ctx, LeaseName, metav1.DeleteOptions{})
+	_ = kube.CoordinationV1().Leases(ns).Delete(ctx, leaseName, metav1.DeleteOptions{})
 }
 
 func holder() string {

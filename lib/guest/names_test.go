@@ -20,9 +20,9 @@ func TestWordsMakeValidNames(t *testing.T) {
 			}
 		}
 	}
-	name, err := RandomName()
+	name, err := randomName()
 	if err != nil || strings.Count(name, "-") != 1 || ValidateName(name) != nil {
-		t.Errorf("RandomName = %q, %v", name, err)
+		t.Errorf("randomName = %q, %v", name, err)
 	}
 }
 

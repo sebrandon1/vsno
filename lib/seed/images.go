@@ -55,11 +55,11 @@ func parseImages(host string, out []byte) ([]Image, error) {
 			return nil, fmt.Errorf("reading the registry listing: %w", err)
 		}
 		img := Image{Ref: host + "/" + in.Repo + ":" + in.Tag, From: strings.TrimPrefix(in.Repo, RepoPrefix), Tag: in.Tag,
-			Digest: in.Digest, Format: in.Labels[LabelFormat], SizeBytes: in.Size, Created: in.Created}
+			Digest: in.Digest, Format: in.Labels[labelFormat], SizeBytes: in.Size, Created: in.Created}
 		var info struct {
 			Version string `json:"seed_cluster_ocp_version"`
 		}
-		if json.Unmarshal([]byte(in.Labels[LabelClusterInfo]), &info) == nil {
+		if json.Unmarshal([]byte(in.Labels[labelClusterInfo]), &info) == nil {
 			img.Version = info.Version
 		}
 		imgs = append(imgs, img)

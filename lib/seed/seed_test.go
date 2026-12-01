@@ -72,7 +72,7 @@ func clock() func() time.Time {
 
 // testRegistry's credentials are deliberately trivial: their base64 must not
 // look like a credential to secret scanners, including in the goldens.
-var testRegistry = Registry{Host: RegistryHost(ns), User: "u", Password: "p", CA: "-----BEGIN CERTIFICATE-----\nCA\n-----END CERTIFICATE-----\n"}
+var testRegistry = Registry{Host: registry.Host(ns), User: "u", Password: "p", CA: "-----BEGIN CERTIFICATE-----\nCA\n-----END CERTIFICATE-----\n"}
 
 func TestTemplates(t *testing.T) {
 	for name, d := range map[string]renderData{

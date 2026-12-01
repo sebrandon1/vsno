@@ -17,6 +17,7 @@ import (
 
 	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/cluster"
+	"github.com/sebrandon1/vsno/lib/embedded"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -126,13 +127,7 @@ func (r Registry) Stdin() []byte {
 var files embed.FS
 
 // Script returns an embedded builder script.
-func Script(name string) string {
-	b, err := files.ReadFile("scripts/" + name)
-	if err != nil {
-		panic(err) // embedded at build time
-	}
-	return string(b)
-}
+func Script(name string) string { return embedded.Read(files, "scripts/"+name) }
 
 // Run runs registry.sh through the builder with the registry's credentials on
 // stdin, and returns its stdout.

@@ -40,8 +40,8 @@ func pick(words []string) (string, error) {
 	return words[n.Int64()], nil
 }
 
-// RandomName returns an adjective-noun name, such as brave-otter.
-func RandomName() (string, error) {
+// randomName returns an adjective-noun name, such as brave-otter.
+func randomName() (string, error) {
 	a, err := pick(adjectives)
 	if err != nil {
 		return "", err
@@ -56,7 +56,7 @@ func RandomName() (string, error) {
 // FreeName returns a random name no vSNO in ns has yet.
 func FreeName(ctx context.Context, e Env, ns string) (string, error) {
 	for range 20 {
-		name, err := RandomName()
+		name, err := randomName()
 		if err != nil {
 			return "", err
 		}

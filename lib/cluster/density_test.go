@@ -80,7 +80,7 @@ func TestApplyDensity(t *testing.T) {
 			}
 			return true, hyperConverged(nil), nil
 		})
-		if err := ApplyDensity(ctx, dyn, c.d); err != nil || spec != c.want || manager != DensityManager {
+		if err := ApplyDensity(ctx, dyn, c.d); err != nil || spec != c.want || manager != densityManager {
 			t.Errorf("%+v: spec %s, manager %q, %v; want %s", c.d, spec, manager, err, c.want)
 		}
 	}

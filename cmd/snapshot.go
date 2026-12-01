@@ -9,6 +9,7 @@ import (
 	"github.com/sebrandon1/vsno/lib/kube"
 	"github.com/sebrandon1/vsno/lib/snapshot"
 	"github.com/sebrandon1/vsno/lib/ui"
+	"github.com/sebrandon1/vsno/lib/units"
 	"github.com/spf13/cobra"
 )
 
@@ -107,7 +108,7 @@ func runSnapshotCreate(cmd *cobra.Command, args []string) error {
 	if outputFormat == formatJSON {
 		return writeJSON(w, res)
 	}
-	fmt.Fprintf(w, "\n%s Snapshot %s of %s (%s, %s).\n", pal.Icon("✓"), pal.Bold(res.Name), res.VSNO, orDash(res.Version), bytesText(res.SizeBytes))
+	fmt.Fprintf(w, "\n%s Snapshot %s of %s (%s, %s).\n", pal.Icon("✓"), pal.Bold(res.Name), res.VSNO, orDash(res.Version), units.Bytes(res.SizeBytes))
 	fmt.Fprintf(w, "Bring it back with `vsno create %s --from-snapshot`.\n", res.VSNO)
 	return nil
 }
@@ -148,7 +149,7 @@ func renderSnapshots(w io.Writer, entries []snapshot.Entry, now time.Time, pal u
 		if e.InUse {
 			state = pal.Dim("vSNO " + e.VSNO + " exists")
 		}
-		t.Row(e.Name, e.VSNO, orDash(e.Version), bytesText(e.SizeBytes), ageSince(now, e.Created), state)
+		t.Row(e.Name, e.VSNO, orDash(e.Version), units.Bytes(e.SizeBytes), ageSince(now, e.Created), state)
 	}
 	t.Write(w)
 }
@@ -188,7 +189,7 @@ func renderSnapshotPlan(w io.Writer, d snapshot.Deleted, pal ui.Palette) {
 	}
 	fmt.Fprintf(w, "\n%s\n", pal.Bold("Snapshots to delete"))
 	for _, s := range d.Snapshots {
-		fmt.Fprintf(w, "  %s %s (%s, %s)\n", pal.Dim("delete"), s.Name, orDash(s.Version), bytesText(s.SizeBytes))
+		fmt.Fprintf(w, "  %s %s (%s, %s)\n", pal.Dim("delete"), s.Name, orDash(s.Version), units.Bytes(s.SizeBytes))
 	}
 }
 

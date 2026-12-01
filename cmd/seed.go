@@ -14,6 +14,7 @@ import (
 	"github.com/sebrandon1/vsno/lib/registry"
 	"github.com/sebrandon1/vsno/lib/seed"
 	"github.com/sebrandon1/vsno/lib/ui"
+	"github.com/sebrandon1/vsno/lib/units"
 	"github.com/spf13/cobra"
 )
 
@@ -254,7 +255,7 @@ func renderSeeds(w io.Writer, imgs []seed.Image, now time.Time, pal ui.Palette) 
 		if v == "" {
 			v = "-"
 		}
-		t.Row(img.Ref, img.From, v, bytesText(img.SizeBytes), seedAge(now, img))
+		t.Row(img.Ref, img.From, v, units.Bytes(img.SizeBytes), seedAge(now, img))
 	}
 	t.Write(w)
 	return nil
@@ -268,17 +269,6 @@ func seedAge(now time.Time, img seed.Image) string {
 		return ageSince(now, *img.SyncedAt) + " (synced)"
 	}
 	return ageSince(now, img.Created)
-}
-
-// bytesText renders a size in GiB or MiB.
-func bytesText(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1fGi", float64(n)/(1<<30))
-	case n > 0:
-		return fmt.Sprintf("%dMi", (n+(1<<20)-1)>>20)
-	}
-	return "-"
 }
 
 func runSeedSync(cmd *cobra.Command, args []string) error {
@@ -327,7 +317,7 @@ func renderSeedSync(w io.Writer, res *seed.SyncResult, pal ui.Palette) {
 	if res.Version != "" {
 		what += ":" + res.Version
 	}
-	fmt.Fprintf(w, "%s synced %s %s\n", pal.Icon("✓"), pal.Bold(what), pal.Dim(bytesText(res.SizeBytes)))
+	fmt.Fprintf(w, "%s synced %s %s\n", pal.Icon("✓"), pal.Bold(what), pal.Dim(units.Bytes(res.SizeBytes)))
 	// The label is padded before coloring, so the color codes cannot shift it.
 	fmt.Fprintf(w, "  %s %s\n", pal.Dim(fmt.Sprintf("%-6s", "from")), res.Source)
 	fmt.Fprintf(w, "  %s %s\n", pal.Dim(fmt.Sprintf("%-6s", "to")), res.Destination)
@@ -373,7 +363,7 @@ func runSeedDelete(cmd *cobra.Command, args []string) error {
 
 func renderSeedPlan(w io.Writer, imgs []seed.Image, pal ui.Palette) {
 	for _, img := range imgs {
-		fmt.Fprintf(w, "  %s %s  %s\n", pal.Red("delete"), img.Ref, pal.Dim(bytesText(img.SizeBytes)))
+		fmt.Fprintf(w, "  %s %s  %s\n", pal.Red("delete"), img.Ref, pal.Dim(units.Bytes(img.SizeBytes)))
 	}
 }
 

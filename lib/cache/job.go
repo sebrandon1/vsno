@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sebrandon1/vsno/lib/builder"
+	"github.com/sebrandon1/vsno/lib/ptr"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -73,7 +74,7 @@ func startMirrorJob(ctx context.Context, e Env, ns, digest string, files map[str
 		Spec: batchv1.JobSpec{
 			// One attempt: a mirror that stops part way keeps what it pushed,
 			// and starting over silently would hide why it stopped.
-			BackoffLimit: int32Ptr(0),
+			BackoffLimit: ptr.Of(int32(0)),
 			Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
 				NodeName:           bp.Spec.NodeName,
 				ServiceAccountName: bp.Spec.ServiceAccountName,
@@ -86,7 +87,7 @@ func startMirrorJob(ctx context.Context, e Env, ns, digest string, files map[str
 					Command: []string{"bash", "-c", mirrorWrapper, "mirror",
 						script("mirror.sh"), script("signature.sh"), image, host, repo, tag},
 					Env:             []corev1.EnvVar{{Name: "PATH", Value: "/work/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"}},
-					SecurityContext: &corev1.SecurityContext{RunAsUser: int64Ptr(0)},
+					SecurityContext: &corev1.SecurityContext{RunAsUser: ptr.Of(int64(0))},
 					VolumeMounts: []corev1.VolumeMount{
 						{Name: "work", MountPath: mirrorWork},
 						{Name: "auth", MountPath: mirrorAuth},
@@ -96,7 +97,7 @@ func startMirrorJob(ctx context.Context, e Env, ns, digest string, files map[str
 					{Name: "work", VolumeSource: corev1.VolumeSource{
 						PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: builderClaim}}},
 					{Name: "auth", VolumeSource: corev1.VolumeSource{
-						Secret: &corev1.SecretVolumeSource{SecretName: mirrorSecret(digest), DefaultMode: int32Ptr(0o400)}}},
+						Secret: &corev1.SecretVolumeSource{SecretName: mirrorSecret(digest), DefaultMode: ptr.Of(int32(0o400))}}},
 				},
 			}},
 		},
@@ -191,8 +192,6 @@ func builderImage(bp *corev1.Pod) string {
 
 // sameSELinux is the builder's SELinux level, so a pod mounting its volume
 // does not relabel it.
-func int64Ptr(n int64) *int64 { return &n }
-
 func sameSELinux(bp *corev1.Pod) *corev1.PodSecurityContext {
 	if bp.Spec.SecurityContext == nil || bp.Spec.SecurityContext.SELinuxOptions == nil {
 		return nil
