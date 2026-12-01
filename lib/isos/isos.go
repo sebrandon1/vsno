@@ -16,6 +16,7 @@ import (
 
 	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/cluster"
+	"github.com/sebrandon1/vsno/lib/embedded"
 	"github.com/sebrandon1/vsno/lib/guest"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -84,13 +85,7 @@ type Report struct {
 //go:embed scripts/*.sh
 var files embed.FS
 
-func script(name string) string {
-	b, err := files.ReadFile("scripts/" + name)
-	if err != nil {
-		panic(err) // embedded at build time
-	}
-	return string(b)
-}
+func script(name string) string { return embedded.Read(files, "scripts/"+name) }
 
 // line is one object from isos.sh; each kind fills the fields it has.
 type line struct {

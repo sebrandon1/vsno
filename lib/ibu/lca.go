@@ -13,6 +13,7 @@ import (
 
 	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/cluster"
+	"github.com/sebrandon1/vsno/lib/embedded"
 	"github.com/sebrandon1/vsno/lib/guest"
 	"github.com/sebrandon1/vsno/lib/guestctl"
 	"github.com/sebrandon1/vsno/lib/precheck"
@@ -316,10 +317,4 @@ func recordLCA(ctx context.Context, e Env, ns, name string, b *BuiltLCA) error {
 }
 
 // script is an embedded script.
-func script(name string) string {
-	b, err := files.ReadFile("scripts/" + name)
-	if err != nil {
-		panic(err) // embedded at build time
-	}
-	return string(b)
-}
+func script(name string) string { return embedded.Read(files, "scripts/"+name) }

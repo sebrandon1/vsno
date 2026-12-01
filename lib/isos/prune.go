@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/sebrandon1/vsno/lib/units"
 )
 
 // PruneOptions are the user's choices for vsno isos prune.
@@ -147,13 +149,11 @@ const rmVsno = `rm -rf "/work/guests/$1" "/work/www/$1.iso" "/work/www/$1.iso.tm
 // matching per-release oc.
 const rmInstaller = `rm -f "/work/bin/$1" "/work/bin/$1.ref" "/work/bin/oc-${1#openshift-install-}"`
 
-// bytesText renders a size in GiB or MiB.
+// bytesText is units.Bytes with the wording this command uses for an empty
+// plan: it frees "nothing" rather than "-".
 func bytesText(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1fGi", float64(n)/(1<<30))
-	case n > 0:
-		return fmt.Sprintf("%dMi", (n+(1<<20)-1)>>20)
+	if n <= 0 {
+		return "nothing"
 	}
-	return "nothing"
+	return units.Bytes(n)
 }

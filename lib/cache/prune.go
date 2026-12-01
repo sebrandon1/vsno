@@ -10,6 +10,7 @@ import (
 
 	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/registry"
+	"github.com/sebrandon1/vsno/lib/units"
 )
 
 // PruneOptions are the user's choices for vsno cache prune.
@@ -83,7 +84,7 @@ func confirm(o PruneOptions, p *PrunePlan) bool {
 		o.ShowPlan(p)
 	}
 	q := fmt.Sprintf("This deletes %d cached release(s); the registry frees their %s when it is garbage collected. Type %q to continue",
-		len(p.Entries), bytesText(p.Bytes), "y")
+		len(p.Entries), units.Bytes(p.Bytes), "y")
 	// "prune" is what this asked for before the confirmations were brought
 	// together; it keeps working so a script need not change.
 	return o.Confirm != nil && o.Confirm(q, "y|prune")

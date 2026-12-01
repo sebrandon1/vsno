@@ -15,12 +15,13 @@ import (
 	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/registry"
 	"github.com/sebrandon1/vsno/lib/release"
+	"github.com/sebrandon1/vsno/lib/units"
 )
 
-// DefaultEstimate is how much a release mirror takes when none has been
+// defaultEstimate is how much a release mirror takes when none has been
 // measured yet. A payload is 15-20 GB, so err on the high side before filling
 // the volume.
-const DefaultEstimate = 20 << 30
+const defaultEstimate = 20 << 30
 
 // ImageDigestSource is one install-config imageDigestSources entry: a
 // repository the payload pulls from, and the mirror that replaces it.
@@ -243,10 +244,10 @@ func startMirror(ctx context.Context, e Env, o EnsureOptions, t target, requeste
 	free := total - used
 	if total > 0 && free < est {
 		return Entry{}, fmt.Errorf("the registry volume has %s free and mirroring %s needs about %s: run `vsno cache prune`, or make the volume bigger with `vsno setup --registry-size`",
-			bytesText(free), o.Release.Requested, bytesText(est))
+			units.Bytes(free), o.Release.Requested, units.Bytes(est))
 	}
 	if total > 0 && free < est+est/4 {
-		o.line(fmt.Sprintf("the registry has %s free: mirroring %s needs about %s", bytesText(free), o.Release.Requested, bytesText(est)))
+		o.line(fmt.Sprintf("the registry has %s free: mirroring %s needs about %s", units.Bytes(free), o.Release.Requested, units.Bytes(est)))
 	}
 	files, err := credentials(ctx, e, t.reg, t.addr)
 	if err != nil {
@@ -500,7 +501,7 @@ func (e Env) reportProgress(ctx context.Context, o EnsureOptions, base, est int6
 				if err != nil || used <= base {
 					continue
 				}
-				o.line(fmt.Sprintf("mirrored %s of about %s (%s)", bytesText(used-base), bytesText(est), Rate(used-base, e.Now().Sub(start))))
+				o.line(fmt.Sprintf("mirrored %s of about %s (%s)", units.Bytes(used-base), units.Bytes(est), Rate(used-base, e.Now().Sub(start))))
 			}
 		}
 	}()
@@ -531,7 +532,7 @@ func estimate(m *metadata) int64 {
 		}
 	}
 	if est == 0 {
-		return DefaultEstimate
+		return defaultEstimate
 	}
 	return est
 }
@@ -550,12 +551,4 @@ func appendUnique(items []string, s string) []string {
 		return items
 	}
 	return append(items, s)
-}
-
-// bytesText renders a size in GiB or MiB.
-func bytesText(n int64) string {
-	if n >= 1<<30 {
-		return fmt.Sprintf("%.1fGi", float64(n)/(1<<30))
-	}
-	return fmt.Sprintf("%dMi", n>>20)
 }

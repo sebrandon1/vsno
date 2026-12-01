@@ -11,6 +11,7 @@ import (
 
 	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/manifests"
+	"github.com/sebrandon1/vsno/lib/ptr"
 	"github.com/sebrandon1/vsno/lib/registry"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -181,7 +182,7 @@ func runGCJob(ctx context.Context, e Env, ns, image string) error {
 		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: gcJob,
 			Labels: map[string]string{"app.kubernetes.io/managed-by": "vsno"}},
 		Spec: batchv1.JobSpec{
-			BackoffLimit: int32Ptr(0),
+			BackoffLimit: ptr.Of(int32(0)),
 			Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
 				RestartPolicy: corev1.RestartPolicyNever,
 				Containers: []corev1.Container{{
@@ -241,8 +242,6 @@ func jobState(job *batchv1.Job) (bool, string) {
 	}
 	return false, ""
 }
-
-func int32Ptr(n int32) *int32 { return &n }
 
 // poll is how often the cache waits for the registry or the Job.
 func (e Env) poll() time.Duration {

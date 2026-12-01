@@ -9,6 +9,8 @@ package doctor
 import (
 	"context"
 
+	"slices"
+
 	"github.com/sebrandon1/vsno/lib/guest"
 	"github.com/sebrandon1/vsno/lib/precheck"
 	"github.com/sebrandon1/vsno/lib/seed"
@@ -53,7 +55,7 @@ func Run(ctx context.Context, e Env, ns string, names []string) ([]Finding, erro
 	}
 	var out []Finding
 	for _, g := range all {
-		if len(names) > 0 && !contains(names, g.Name) {
+		if len(names) > 0 && !slices.Contains(names, g.Name) {
 			continue
 		}
 		// A stopped vSNO answers nothing by design; its checks would only say
@@ -91,15 +93,6 @@ func Environment(ctx context.Context, e Env, ns string) []Finding {
 	}
 	out = append(out, leaks...)
 	return append(out, registryRoom(ctx, e, ns)...)
-}
-
-func contains(all []string, s string) bool {
-	for _, a := range all {
-		if a == s {
-			return true
-		}
-	}
-	return false
 }
 
 func unreadable(what string, err error) Finding {

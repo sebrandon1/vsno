@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/sebrandon1/vsno/lib/builder"
+	"github.com/sebrandon1/vsno/lib/embedded"
 	"github.com/sebrandon1/vsno/lib/registry"
+	"github.com/sebrandon1/vsno/lib/units"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
@@ -153,9 +155,9 @@ func (p *MirrorProgress) Text() string {
 	var parts []string
 	switch {
 	case p.BytesComplete > 0 && p.EstimatedBytes > 0:
-		parts = append(parts, fmt.Sprintf("%s of ~%s (%.0f%%)", bytesText(p.BytesComplete), bytesText(p.EstimatedBytes), p.Percent))
+		parts = append(parts, fmt.Sprintf("%s of ~%s (%.0f%%)", units.Bytes(p.BytesComplete), units.Bytes(p.EstimatedBytes), p.Percent))
 	case p.BytesComplete > 0:
-		parts = append(parts, bytesText(p.BytesComplete))
+		parts = append(parts, units.Bytes(p.BytesComplete))
 	}
 	if p.BytesPerSecond > 0 {
 		parts = append(parts, Rate(int64(p.BytesPerSecond), time.Second))
@@ -175,11 +177,18 @@ func (p *MirrorProgress) Text() string {
 type State string
 
 const (
+	// StateReady means the release is in the registry. It is the zero value of
+	// State (empty), which is also what entries written before State existed
+	// carry, so it is never written to the ConfigMap.
+	StateReady State = "ready"
 	// StateMirroring means a mirror is writing this release into the registry.
 	StateMirroring State = "mirroring"
 	// StateFailed means the last mirror failed; its repository may be partial.
 	StateFailed State = "failed"
 )
+
+// Ready reports whether the entry's release is usable.
+func (s State) Ready() bool { return s == "" || s == StateReady }
 
 // StateText is what the commands show for the entry.
 func (e Entry) StateText() string {
@@ -189,7 +198,7 @@ func (e Entry) StateText() string {
 	case StateFailed:
 		return string(StateFailed)
 	}
-	return "ready"
+	return string(StateReady)
 }
 
 // Ref is the mirrored release image in host's registry.
@@ -373,10 +382,4 @@ func pullSecret(ctx context.Context, kube kubernetes.Interface) (string, error) 
 //go:embed scripts/*.sh
 var files embed.FS
 
-func script(name string) string {
-	b, err := files.ReadFile("scripts/" + name)
-	if err != nil {
-		panic(err) // embedded at build time
-	}
-	return string(b)
-}
+func script(name string) string { return embedded.Read(files, "scripts/"+name) }

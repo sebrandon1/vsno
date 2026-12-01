@@ -79,7 +79,7 @@ func TestSink(t *testing.T) {
 	if !Enabled() {
 		t.Fatal("not Enabled after Enable")
 	}
-	Logf("→ %s %d", "get pods", 3)
+	Line("→ get pods 3")
 	Flush()
 	Disable()
 	if Enabled() {

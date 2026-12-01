@@ -11,6 +11,7 @@ import (
 	"github.com/sebrandon1/vsno/lib/isos"
 	"github.com/sebrandon1/vsno/lib/kube"
 	"github.com/sebrandon1/vsno/lib/ui"
+	"github.com/sebrandon1/vsno/lib/units"
 	"github.com/spf13/cobra"
 )
 
@@ -151,9 +152,9 @@ func renderIsoInfo(w io.Writer, in *isos.Info, pal ui.Palette) error {
 	if outputFormat == formatJSON {
 		return writeJSON(w, in)
 	}
-	line := fmt.Sprintf("%s: %s in the builder", pal.Bold(in.Name), bytesText(in.Bytes-in.DiskBytes()))
+	line := fmt.Sprintf("%s: %s in the builder", pal.Bold(in.Name), units.Bytes(in.Bytes-in.DiskBytes()))
 	if d := in.DiskBytes(); d > 0 {
-		line += ", " + bytesText(d) + " on LVMS"
+		line += ", " + units.Bytes(d) + " on LVMS"
 	}
 	fmt.Fprintf(w, "%s\n\n", line)
 	var t ui.Table
@@ -161,13 +162,13 @@ func renderIsoInfo(w io.Writer, in *isos.Info, pal ui.Palette) error {
 	now := time.Now()
 	var releases []string
 	for _, e := range in.Entries {
-		t.Row(string(e.Kind), orDash(e.Path), orDash(e.Version), bytesText(e.Size), ageSince(now, e.Modified), useText(e.Use, e.Users))
+		t.Row(string(e.Kind), orDash(e.Path), orDash(e.Version), units.Bytes(e.Size), ageSince(now, e.Modified), useText(e.Use, e.Users))
 		if e.Release != "" {
 			releases = append(releases, e.Release)
 		}
 	}
 	for _, d := range in.Disks {
-		t.Row("data volume", orDash(d.Name), "-", bytesText(d.Size), "-", useText(d.Use, d.Users))
+		t.Row("data volume", orDash(d.Name), "-", units.Bytes(d.Size), "-", useText(d.Use, d.Users))
 	}
 	t.Write(w)
 	if len(releases) > 0 {
@@ -193,14 +194,14 @@ func renderIsos(w io.Writer, rep *isos.Report, pal ui.Palette) error {
 	t.Row(head...)
 	now := time.Now()
 	for _, e := range rep.Entries {
-		row := []string{string(e.Kind), e.Name, orDash(e.Version), bytesText(e.Size), ageSince(now, e.Modified), useText(e.Use, e.Users)}
+		row := []string{string(e.Kind), e.Name, orDash(e.Version), units.Bytes(e.Size), ageSince(now, e.Modified), useText(e.Use, e.Users)}
 		if outputFormat == formatWide {
 			row = append(row, orDash(e.Path))
 		}
 		t.Row(row...)
 	}
 	for _, d := range rep.Disks {
-		row := []string{"data volume", d.Name, "-", bytesText(d.Size), "-", useText(d.Use, d.Users)}
+		row := []string{"data volume", d.Name, "-", units.Bytes(d.Size), "-", useText(d.Use, d.Users)}
 		if outputFormat == formatWide {
 			row = append(row, "-")
 		}
@@ -209,7 +210,7 @@ func renderIsos(w io.Writer, rep *isos.Report, pal ui.Palette) error {
 	t.Write(w)
 	writeVolume(w, rep.Used, rep.Total, pal)
 	if rep.DiskBytes > 0 {
-		fmt.Fprintf(w, "ISO DataVolumes on LVMS: %s\n", bytesText(rep.DiskBytes))
+		fmt.Fprintf(w, "ISO DataVolumes on LVMS: %s\n", units.Bytes(rep.DiskBytes))
 	}
 	return nil
 }
@@ -220,7 +221,7 @@ func writeVolume(w io.Writer, used, total int64, pal ui.Palette) {
 		return
 	}
 	pct := float64(used) / float64(total) * 100
-	line := fmt.Sprintf("\nBuilder volume: %s of %s used (%.0f%%), %s free", bytesText(used), bytesText(total), pct, bytesText(total-used))
+	line := fmt.Sprintf("\nBuilder volume: %s of %s used (%.0f%%), %s free", units.Bytes(used), units.Bytes(total), pct, units.Bytes(total-used))
 	if pct >= 80 {
 		line = pal.Yellow(line)
 	}
@@ -266,7 +267,7 @@ func runIsoPrune(cmd *cobra.Command, _ []string) error {
 	}
 	switch {
 	case len(res.Removed) > 0:
-		fmt.Fprintf(w, "%s Freed %s: %d file(s) and DataVolume(s) removed.\n", pal.Icon("✓"), bytesText(res.Bytes), len(res.Removed))
+		fmt.Fprintf(w, "%s Freed %s: %d file(s) and DataVolume(s) removed.\n", pal.Icon("✓"), units.Bytes(res.Bytes), len(res.Removed))
 	case !shown && !res.Plan.Empty():
 		renderPrunePlan(w, &res.Plan, pal)
 		if isoDryRun {
@@ -303,7 +304,7 @@ func runIsoDelete(cmd *cobra.Command, args []string) error {
 	}
 	switch {
 	case len(res.Deleted) > 0:
-		fmt.Fprintf(w, "%s Deleted %d thing(s), freeing %s.\n", pal.Icon("✓"), len(res.Deleted), bytesText(res.Bytes))
+		fmt.Fprintf(w, "%s Deleted %d thing(s), freeing %s.\n", pal.Icon("✓"), len(res.Deleted), units.Bytes(res.Bytes))
 	case !shown && !res.Plan.Empty():
 		renderPrunePlan(w, &res.Plan, pal)
 		if idlDryRun {
@@ -318,12 +319,12 @@ func renderPrunePlan(w io.Writer, p *isos.Plan, pal ui.Palette) {
 		fmt.Fprintf(w, "  %s vSNO %s's ISO and build directory\n", pal.Red("remove"), v.Name)
 	}
 	for _, e := range p.Installers {
-		fmt.Fprintf(w, "  %s %s  %s\n", pal.Red("remove"), e.Name, pal.Dim(bytesText(e.Size)+" "+e.Version))
+		fmt.Fprintf(w, "  %s %s  %s\n", pal.Red("remove"), e.Name, pal.Dim(units.Bytes(e.Size)+" "+e.Version))
 	}
 	for _, d := range p.Disks {
-		fmt.Fprintf(w, "  %s DataVolume %s  %s\n", pal.Red("remove"), d.Name, pal.Dim(bytesText(d.Size)))
+		fmt.Fprintf(w, "  %s DataVolume %s  %s\n", pal.Red("remove"), d.Name, pal.Dim(units.Bytes(d.Size)))
 	}
-	fmt.Fprintf(w, "\n%s\n", pal.Dim("Frees "+bytesText(p.Bytes)+" in the builder and on LVMS."))
+	fmt.Fprintf(w, "\n%s\n", pal.Dim("Frees "+units.Bytes(p.Bytes)+" in the builder and on LVMS."))
 }
 
 func runIsoEject(cmd *cobra.Command, args []string) error {

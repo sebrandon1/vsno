@@ -49,24 +49,24 @@ type IBU struct {
 	Completed bool   `json:"completed"`
 }
 
-// Text is the stage, marked done once it completed, or "" while the guest is
-// idle: nothing to show.
-func (u *IBU) Text() string {
-	switch {
-	case u == nil || u.Stage == "" || u.Stage == "Idle":
-		return ""
-	case u.Completed:
-		return u.Stage + ibuDone
-	}
-	return u.Stage
-}
-
-// ibuDone marks a finished stage in the text Guest.IBU carries.
+// ibuDone marks a finished stage in the text IBUText returns.
 const ibuDone = " done"
 
 // IBUDone reports whether the vSNO's Image Based Upgrade reports a finished
 // stage, which is what leaves the finalize (or the rollback) to do.
-func (g Guest) IBUDone() bool { return strings.HasSuffix(g.IBU, ibuDone) }
+func (g Guest) IBUDone() bool { return g.IBUCompleted }
+
+// IBUText is the stage as commands show it: marked done once it completed, or
+// "" while the guest is idle.
+func (g Guest) IBUText() string {
+	switch {
+	case g.IBU == "":
+		return ""
+	case g.IBUCompleted:
+		return g.IBU + ibuDone
+	}
+	return g.IBU
+}
 
 // Agent is the agent installer's view of the cluster, before the first reboot.
 type Agent struct {

@@ -12,11 +12,11 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// OwnerFieldManager writes owner references. It is deliberately not apply's
+// ownerFieldManager writes owner references. It is deliberately not apply's
 // "vsno" manager: an owner reference set through that manager would be pruned
 // by the next server-side apply of the rendered template, which never carries
 // one (it can't: the VM's UID doesn't exist at render time).
-const OwnerFieldManager = "vsno-owner"
+const ownerFieldManager = "vsno-owner"
 
 // ownTarget is one object a vSNO consists of that isn't made by another
 // controller.
@@ -146,7 +146,7 @@ func patchOwners(ctx context.Context, e Env, ns string, t ownTarget, refs []meta
 	if err != nil {
 		return err
 	}
-	opts := metav1.PatchOptions{FieldManager: OwnerFieldManager}
+	opts := metav1.PatchOptions{FieldManager: ownerFieldManager}
 	if t.pvc {
 		_, err = e.Kube.CoreV1().PersistentVolumeClaims(ns).Patch(ctx, t.name, types.MergePatchType, b, opts)
 	} else {

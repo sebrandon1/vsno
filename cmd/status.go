@@ -16,6 +16,7 @@ import (
 	"github.com/sebrandon1/vsno/lib/state"
 	"github.com/sebrandon1/vsno/lib/status"
 	"github.com/sebrandon1/vsno/lib/ui"
+	"github.com/sebrandon1/vsno/lib/units"
 	"github.com/spf13/cobra"
 )
 
@@ -128,7 +129,7 @@ func builderVolume(ctx context.Context, env guest.Env) *status.Component {
 		st = precheck.Warn
 	}
 	return &status.Component{Name: "builder volume", Status: st,
-		Detail: fmt.Sprintf("%s of %s used (%.0f%%)", bytesText(rep.Used), bytesText(rep.Total), pct)}
+		Detail: fmt.Sprintf("%s of %s used (%.0f%%)", units.Bytes(rep.Used), units.Bytes(rep.Total), pct)}
 }
 
 func renderStatus(w io.Writer, r *status.Report, pal ui.Palette) error {
@@ -183,16 +184,20 @@ func renderReleaseCache(w io.Writer, rep *cache.Report, pal ui.Palette) {
 	t.Row("  "+pal.Bold("VERSION"), pal.Bold("SIZE"), pal.Bold("LAST USED"), pal.Bold("VSNOS"))
 	for _, e := range rep.Entries {
 		ver := orDash(e.Version)
-		if e.StateText() != "ready" {
+		if !e.State.Ready() {
 			ver += " (" + e.StateText() + ")"
 		}
-		t.Row("  "+ver, bytesText(e.SizeBytes), ageSince(time.Now(), e.LastUsed), joinItems(e.Users))
+		t.Row("  "+ver, units.Bytes(e.SizeBytes), ageSince(time.Now(), e.LastUsed), joinItems(e.Users))
 	}
 	t.Write(w)
 	if rep.Total > 0 {
-		fmt.Fprintf(w, "  registry volume: %s of %s used, %s free\n",
-			bytesText(rep.Used), bytesText(rep.Total), bytesText(rep.Total-rep.Used))
+		fmt.Fprintf(w, "  registry volume: %s\n", volumeLine(rep.Used, rep.Total))
 	}
+}
+
+// volumeLine is the registry volume's usage as every command words it.
+func volumeLine(used, total int64) string {
+	return fmt.Sprintf("%s of %s used, %s free", units.Bytes(used), units.Bytes(total), units.Bytes(total-used))
 }
 
 func section(w io.Writer, title string, rows []status.Component, pal ui.Palette) {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/cache"
+	"github.com/sebrandon1/vsno/lib/embedded"
 	"github.com/sebrandon1/vsno/lib/manifests"
 	"github.com/sebrandon1/vsno/lib/precheck"
 	"github.com/sebrandon1/vsno/lib/release"
@@ -32,8 +33,8 @@ const (
 	// AnnVersion is the OpenShift version: known up front for a version, after
 	// install for a pullspec.
 	AnnVersion = "vsno.io/version"
-	// AnnCached is "true" when the guest installed from the registry mirror.
-	AnnCached = "vsno.io/cache"
+	// annCached is "true" when the guest installed from the registry mirror.
+	annCached = "vsno.io/cache"
 	// AnnLCASource is where the guest's LCA came from when vsno prepare built
 	// it from a ref: "<repo>@<sha> (<image>)". Without it, LCA is the catalog's.
 	AnnLCASource = "vsno.io/lca-source"
@@ -41,13 +42,13 @@ const (
 	// guest's services until it finishes, so list reads this while nothing
 	// answers.
 	AnnSeeding = "vsno.io/seeding"
-	// AnnTimingISO, AnnTimingInstall and AnnTimingReboot are how long each phase
-	// of a create took, and AnnTimingAvailable the whole create up to the guest's
+	// annTimingISO, annTimingInstall and annTimingReboot are how long each phase
+	// of a create took, and annTimingAvailable the whole create up to the guest's
 	// ClusterVersion being Available, as Go durations ("8m12s").
-	AnnTimingISO       = "vsno.io/timing-iso"
-	AnnTimingInstall   = "vsno.io/timing-install"
-	AnnTimingReboot    = "vsno.io/timing-reboot"
-	AnnTimingAvailable = "vsno.io/timing-available"
+	annTimingISO       = "vsno.io/timing-iso"
+	annTimingInstall   = "vsno.io/timing-install"
+	annTimingReboot    = "vsno.io/timing-reboot"
+	annTimingAvailable = "vsno.io/timing-available"
 )
 
 // Sizes. The default memory is single-node OpenShift's minimum, so more vSNOs
@@ -57,9 +58,9 @@ const (
 	DefaultCores     = 16
 	DefaultMemoryGiB = 16
 	DefaultDiskGiB   = 200
-	MinCores         = 8
-	MinMemoryGiB     = 16
-	MinDiskGiB       = 120
+	minCores         = 8
+	minMemoryGiB     = 16
+	minDiskGiB       = 120
 	// gateway is the masquerade network's gateway, as the guest sees it.
 	gateway = "10.0.2.1"
 	// containersStartMiB is where /var/lib/containers starts on a default-size disk.
@@ -107,12 +108,12 @@ func (s Spec) Validate() error {
 		return err
 	}
 	switch {
-	case s.Cores < MinCores:
-		return fmt.Errorf("--cores %d is below the single-node OpenShift minimum of %d", s.Cores, MinCores)
-	case s.MemoryGiB < MinMemoryGiB:
-		return fmt.Errorf("--memory %d GiB is below the single-node OpenShift minimum of %d GiB", s.MemoryGiB, MinMemoryGiB)
-	case s.DiskGiB < MinDiskGiB:
-		return fmt.Errorf("--disk %d GiB is below the single-node OpenShift minimum of %d GiB", s.DiskGiB, MinDiskGiB)
+	case s.Cores < minCores:
+		return fmt.Errorf("--cores %d is below the single-node OpenShift minimum of %d", s.Cores, minCores)
+	case s.MemoryGiB < minMemoryGiB:
+		return fmt.Errorf("--memory %d GiB is below the single-node OpenShift minimum of %d GiB", s.MemoryGiB, minMemoryGiB)
+	case s.DiskGiB < minDiskGiB:
+		return fmt.Errorf("--disk %d GiB is below the single-node OpenShift minimum of %d GiB", s.DiskGiB, minDiskGiB)
 	}
 	return nil
 }
@@ -185,7 +186,7 @@ func newRenderData(s Spec, dnsIP string, sec Secrets) renderData {
 	if len(sec.ImageDigestSources) > 0 {
 		// Known before the install finishes, so a cache user is visible (and
 		// protected from `cache prune`) from the moment its VM exists.
-		ann[AnnCached] = "true"
+		ann[annCached] = "true"
 	}
 	return renderData{
 		Spec: s, LabelName: LabelName, BaseDomain: manifests.DefaultBaseDomain,
@@ -239,10 +240,4 @@ func InstallFiles(s Spec, dnsIP string, sec Secrets) (map[string]string, error) 
 func Tar(files map[string]string) ([]byte, error) { return builder.Tar(files) }
 
 // script returns an embedded builder script.
-func script(name string) string {
-	b, err := files.ReadFile("scripts/" + name)
-	if err != nil {
-		panic(err) // embedded at build time
-	}
-	return string(b)
-}
+func script(name string) string { return embedded.Read(files, "scripts/"+name) }

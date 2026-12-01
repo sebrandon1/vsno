@@ -81,29 +81,26 @@ func TestFailing(t *testing.T) {
 
 func TestIBUText(t *testing.T) {
 	for _, c := range []struct {
-		u    *IBU
+		g    Guest
 		want string
 	}{
-		{nil, ""},
-		{&IBU{Stage: "Idle", Completed: false}, ""},
-		{&IBU{}, ""},
-		{&IBU{Stage: "Prep"}, "Prep"},
-		{&IBU{Stage: "Upgrade", Completed: true}, "Upgrade done"},
+		{Guest{}, ""},
+		{Guest{IBU: "Prep"}, "Prep"},
+		{Guest{IBU: "Upgrade", IBUCompleted: true}, "Upgrade done"},
 	} {
-		if got := c.u.Text(); got != c.want {
-			t.Errorf("%+v = %q, want %q", c.u, got, c.want)
+		if got := c.g.IBUText(); got != c.want {
+			t.Errorf("%+v = %q, want %q", c.g, got, c.want)
 		}
 	}
 }
 
-// IBUDone reads the text Guest.IBU carries: a finished stage ends in " done".
 func TestIBUDone(t *testing.T) {
 	for _, c := range []struct {
-		ibu  string
+		done bool
 		want bool
-	}{{"", false}, {"Upgrade", false}, {"Upgrade done", true}, {"Rollback done", true}, {"Prep done", true}} {
-		if got := (Guest{IBU: c.ibu}).IBUDone(); got != c.want {
-			t.Errorf("IBUDone(%q) = %v", c.ibu, got)
+	}{{false, false}, {true, true}} {
+		if got := (Guest{IBU: "Upgrade", IBUCompleted: c.done}).IBUDone(); got != c.want {
+			t.Errorf("IBUDone(completed=%v) = %v", c.done, got)
 		}
 	}
 }

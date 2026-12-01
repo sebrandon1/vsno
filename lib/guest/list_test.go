@@ -38,7 +38,7 @@ func TestList(t *testing.T) {
 	r := got[2]
 	r.Created, r.Image = time.Time{}, ""
 	want := Guest{Namespace: ns, Name: "ready", State: Ready, Detail: "1 operator(s) degraded or unavailable", Version: "4.20.47", Requested: "4.20",
-		Node: node, Cores: 16, MemoryGiB: 32, DiskGiB: 200, ServiceIP: "172.30.1.1", API: "https://api.ready.vsno.lab:6443", Unhealthy: intp(1), IBU: "Prep done"}
+		Node: node, Cores: 16, MemoryGiB: 32, DiskGiB: 200, ServiceIP: "172.30.1.1", API: "https://api.ready.vsno.lab:6443", Unhealthy: intp(1), IBU: "Prep", IBUCompleted: true}
 	if !reflect.DeepEqual(r, want) {
 		t.Errorf("ready =\n %+v\nwant\n %+v", r, want)
 	}
@@ -158,10 +158,10 @@ func TestListErrors(t *testing.T) {
 }
 
 func TestProbesNothingToDo(t *testing.T) {
-	if p, err := Probes(context.Background(), nil, map[string]string{"a": "1.2.3.4"}); p != nil || err != nil {
+	if p, err := probeAll(context.Background(), nil, map[string]string{"a": "1.2.3.4"}); p != nil || err != nil {
 		t.Errorf("no builder: %v %v", p, err)
 	}
-	if p, err := Probes(context.Background(), &fakeRunner{}, nil); p != nil || err != nil {
+	if p, err := probeAll(context.Background(), &fakeRunner{}, nil); p != nil || err != nil {
 		t.Errorf("no targets: %v %v", p, err)
 	}
 }

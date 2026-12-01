@@ -28,13 +28,13 @@ const (
 	// RepoPrefix is where seed images live in the environment's registry:
 	// seeds/<vSNO name>:<OpenShift version>.
 	RepoPrefix = "seeds/"
-	// AnnSeedImage on a vSNO's VM is the last seed image made from it.
-	AnnSeedImage = "vsno.io/seed-image"
+	// annSeedImage on a vSNO's VM is the last seed image made from it.
+	annSeedImage = "vsno.io/seed-image"
 	// LCANamespace is where the Lifecycle Agent runs on the vSNO.
 	LCANamespace = "openshift-lifecycle-agent"
-	// LabelClusterInfo and LabelFormat are LCA's labels on a seed image.
-	LabelClusterInfo = "com.openshift.lifecycle-agent.seed_cluster_info"
-	LabelFormat      = "com.openshift.lifecycle-agent.seed_format_version"
+	// labelClusterInfo and labelFormat are LCA's labels on a seed image.
+	labelClusterInfo = "com.openshift.lifecycle-agent.seed_cluster_info"
+	labelFormat      = "com.openshift.lifecycle-agent.seed_format_version"
 
 	trustConfigMap = "vsno-registry-ca"
 	registryPort   = 5000
@@ -78,9 +78,6 @@ type Access = guestctl.Access
 
 // Registry is the environment's in-cluster registry.
 type Registry = registry.Registry
-
-// RegistryHost is the registry's address in namespace ns.
-func RegistryHost(ns string) string { return registry.Host(ns) }
 
 // LoadRegistry reads the registry's credentials and CA, which vsno setup stored.
 func LoadRegistry(ctx context.Context, kube kubernetes.Interface, ns string) (Registry, error) {

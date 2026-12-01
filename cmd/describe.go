@@ -13,6 +13,7 @@ import (
 	"github.com/sebrandon1/vsno/lib/snapshot"
 	"github.com/sebrandon1/vsno/lib/status"
 	"github.com/sebrandon1/vsno/lib/ui"
+	"github.com/sebrandon1/vsno/lib/units"
 	"github.com/spf13/cobra"
 )
 
@@ -146,7 +147,7 @@ func renderDescribe(w io.Writer, d *vsnoDescription, now time.Time, pal ui.Palet
 	field("cached", yesNo(g.Cached))
 	field("lca", lcaText(g.LCA))
 	field("unhealthy", unhealthyText(g.Unhealthy))
-	field("ibu", orDash(g.IBU))
+	field("ibu", orDash(g.IBUText()))
 	field("timings", timingsText(g.Timings))
 	t.Write(w)
 
@@ -155,7 +156,7 @@ func renderDescribe(w io.Writer, d *vsnoDescription, now time.Time, pal ui.Palet
 		var st ui.Table
 		st.Row("  IMAGE", "VERSION", "SIZE", "AGE")
 		for _, im := range d.Seeds {
-			st.Row("  "+im.Ref, orDash(im.Version), bytesText(im.SizeBytes), seedAge(now, im))
+			st.Row("  "+im.Ref, orDash(im.Version), units.Bytes(im.SizeBytes), seedAge(now, im))
 		}
 		st.Write(w)
 	}

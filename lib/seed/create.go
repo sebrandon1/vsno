@@ -468,7 +468,7 @@ func finish(ctx context.Context, e Env, a Access, o CreateOptions, res *Result) 
 	if err := guestctl.Oc(ctx, a, "", "delete", "secret", "seedgen", "-n", LCANamespace, "--ignore-not-found"); err != nil {
 		warn = append(warn, err.Error())
 	}
-	patch := fmt.Sprintf(`{"metadata":{"annotations":{%q:%q}}}`, AnnSeedImage, res.Image)
+	patch := fmt.Sprintf(`{"metadata":{"annotations":{%q:%q}}}`, annSeedImage, res.Image)
 	if _, err := e.Dyn.Resource(cluster.GVRVirtualMachine).Namespace(o.Namespace).Patch(ctx, o.Name, types.MergePatchType, []byte(patch), metav1.PatchOptions{}); err != nil {
 		warn = append(warn, "recording the seed on the VM: "+err.Error())
 	}

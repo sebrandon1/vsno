@@ -338,7 +338,7 @@ func TestNext(t *testing.T) {
 			"vsno upgrade target-cluster --seed seed-cluster"},
 		{"same version", &Report{Exists: true, VSNOs: []guest.Guest{ready("a", "4.22.22"), ready("b", "4.22.22")}}, "vsno seed create a"},
 		{"upgrade done", &Report{Exists: true, VSNOs: []guest.Guest{
-			{Name: "target", State: guest.Ready, Version: "4.22.22", IBU: "Upgrade done"},
+			{Name: "target", State: guest.Ready, Version: "4.22.22", IBU: "Upgrade", IBUCompleted: true},
 			ready("seed", "4.22.22")}}, "vsno upgrade target --finalize"},
 	} {
 		if got := Next(c.rep); !strings.Contains(got, c.want) {
@@ -354,7 +354,7 @@ func TestNextFor(t *testing.T) {
 		want string
 	}{
 		{"ready", guest.Guest{Name: "a", State: guest.Ready, Version: "4.22.22"}, "vsno seed create a"},
-		{"ready after an upgrade", guest.Guest{Name: "a", State: guest.Ready, Version: "4.22.22", IBU: "Upgrade done"}, "vsno upgrade a --finalize"},
+		{"ready after an upgrade", guest.Guest{Name: "a", State: guest.Ready, Version: "4.22.22", IBU: "Upgrade", IBUCompleted: true}, "vsno upgrade a --finalize"},
 		{"stopped", guest.Guest{Name: "a", State: guest.Stopped}, "vsno start a"},
 		{"failed", guest.Guest{Name: "a", State: guest.Failed}, "vsno delete a"},
 		{"abandoned", guest.Guest{Name: "a", State: guest.Abandoned}, "vsno delete a"},

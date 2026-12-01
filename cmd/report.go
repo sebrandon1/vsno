@@ -9,6 +9,7 @@ import (
 	"github.com/sebrandon1/vsno/lib/doctor"
 	"github.com/sebrandon1/vsno/lib/kube"
 	"github.com/sebrandon1/vsno/lib/report"
+	"github.com/sebrandon1/vsno/lib/units"
 	"github.com/spf13/cobra"
 )
 
@@ -91,14 +92,14 @@ func renderReportMarkdown(w io.Writer, rep *report.Report, now time.Time) error 
 	if rep.Cache != nil && len(rep.Cache.Entries) > 0 {
 		fmt.Fprint(w, "\n## Release cache\n\n| VERSION | STATE | SIZE |\n|---|---|---|\n")
 		for _, e := range rep.Cache.Entries {
-			fmt.Fprintf(w, "| %s | %s | %s |\n", orDash(e.Version), e.State, bytesText(e.SizeBytes))
+			fmt.Fprintf(w, "| %s | %s | %s |\n", orDash(e.Version), e.State, units.Bytes(e.SizeBytes))
 		}
-		fmt.Fprintf(w, "\nregistry volume: %s of %s used\n", bytesText(rep.Cache.Used), bytesText(rep.Cache.Total))
+		fmt.Fprintf(w, "\nregistry volume: %s of %s used\n", units.Bytes(rep.Cache.Used), units.Bytes(rep.Cache.Total))
 	}
 	if len(rep.Seeds) > 0 {
 		fmt.Fprint(w, "\n## Seed images\n\n| IMAGE | VERSION | SIZE |\n|---|---|---|\n")
 		for _, s := range rep.Seeds {
-			fmt.Fprintf(w, "| %s | %s | %s |\n", s.Ref, orDash(s.Version), bytesText(s.SizeBytes))
+			fmt.Fprintf(w, "| %s | %s | %s |\n", s.Ref, orDash(s.Version), units.Bytes(s.SizeBytes))
 		}
 	}
 	return nil

@@ -18,7 +18,7 @@ import (
 // DefaultProbeImage only needs bash and chroot; the probe itself runs the node's own tools.
 const DefaultProbeImage = "quay.io/centos/centos:stream9"
 
-// PodProber runs ProbeScript on each node in a short-lived privileged pod, the
+// PodProber runs probeScript on each node in a short-lived privileged pod, the
 // same way `oc debug node` does: a temporary namespace that is deleted afterwards.
 type PodProber struct {
 	Kube    kubernetes.Interface
@@ -103,7 +103,7 @@ func (p *PodProber) probeNode(ctx context.Context, ns, node string) (string, err
 			Containers: []corev1.Container{{
 				Name:            "probe",
 				Image:           p.Image,
-				Command:         []string{"chroot", "/host", "bash", "-c", ProbeScript},
+				Command:         []string{"chroot", "/host", "bash", "-c", probeScript},
 				SecurityContext: &corev1.SecurityContext{Privileged: &privileged},
 				VolumeMounts:    []corev1.VolumeMount{{Name: "host", MountPath: "/host", ReadOnly: true}},
 			}},

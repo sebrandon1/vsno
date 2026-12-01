@@ -12,10 +12,10 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
-// DensityManager is the server-side apply field manager vsno writes density
+// densityManager is the server-side apply field manager vsno writes density
 // settings with. Setup applies HyperConverged as manager "vsno" with an empty
 // spec; under that manager, the next setup would remove these fields again.
-const DensityManager = "vsno-density"
+const densityManager = "vsno-density"
 
 // hostnameLabel is the node label KSM's nodeLabelSelector matches.
 const hostnameLabel = "kubernetes.io/hostname"
@@ -44,7 +44,7 @@ func ReadDensity(ctx context.Context, dyn dynamic.Interface) (state.Density, err
 }
 
 // ApplyDensity sets HyperConverged's density settings to d, as manager
-// DensityManager. What d leaves unset, the manager gives up, so applying the
+// densityManager. What d leaves unset, the manager gives up, so applying the
 // previous settings puts them back.
 func ApplyDensity(ctx context.Context, dyn dynamic.Interface, d state.Density) error {
 	spec := map[string]any{}
@@ -64,7 +64,7 @@ func ApplyDensity(ctx context.Context, dyn dynamic.Interface, d state.Density) e
 	hc.SetNamespace(CNVNamespace)
 	hc.SetName(HyperConvergedName)
 	if _, err := dyn.Resource(GVRHyperConverged).Namespace(CNVNamespace).Apply(ctx, HyperConvergedName, hc,
-		metav1.ApplyOptions{FieldManager: DensityManager, Force: true}); err != nil {
+		metav1.ApplyOptions{FieldManager: densityManager, Force: true}); err != nil {
 		return fmt.Errorf("setting HyperConverged's density: %w", err)
 	}
 	return nil

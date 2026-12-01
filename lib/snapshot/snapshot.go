@@ -17,11 +17,16 @@ import (
 	"slices"
 	"time"
 
+	"errors"
+
 	"github.com/sebrandon1/vsno/lib/builder"
 	"github.com/sebrandon1/vsno/lib/cluster"
 	"github.com/sebrandon1/vsno/lib/guest"
+	"github.com/sebrandon1/vsno/lib/guestctl"
 	"github.com/sebrandon1/vsno/lib/manifests"
 	"github.com/sebrandon1/vsno/lib/precheck"
+	"github.com/sebrandon1/vsno/lib/ptr"
+	"github.com/sebrandon1/vsno/lib/units"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -112,7 +117,7 @@ func Use(ctx context.Context, e Env, ns, vsnoName string) (*Entry, error) {
 	if ready, _, _ := unstructured.NestedBool(u.Object, "status", "readyToUse"); !ready {
 		return nil, fmt.Errorf("snapshot %s is not ready yet (see `vsno snapshot list`)", vsnoName)
 	}
-	return ptr(entry(u, true)), nil
+	return ptr.Of(entry(u, true)), nil
 }
 
 // CreateOptions are the user's choices for vsno snapshot.
@@ -175,7 +180,7 @@ func Create(ctx context.Context, e Env, o CreateOptions) (*Entry, error) {
 			return &ent, nil
 		}
 	}
-	ps.Done(fmt.Sprintf("%s, %s", ent.Name, bytesText(ent.SizeBytes)))
+	ps.Done(fmt.Sprintf("%s, %s", ent.Name, units.Bytes(ent.SizeBytes)))
 	return &ent, nil
 }
 
@@ -355,25 +360,15 @@ func wait(ctx context.Context, e Env, ns, name string) (Entry, error) {
 }
 
 // retryLoop polls fn until it says done, the context ends, or the timeout does.
+// It is guestctl.Poll with this package's error wording.
 func retryLoop(ctx context.Context, e Env, fn func(context.Context) (bool, error)) error {
-	deadline := e.Now().Add(e.Timeout)
-	for {
-		done, err := fn(ctx)
-		if err != nil {
-			return err
-		}
-		if done {
-			return nil
-		}
-		if e.Now().After(deadline) {
-			return fmt.Errorf("not ready after %s", e.Timeout)
-		}
-		select {
-		case <-time.After(e.Poll):
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+	err := guestctl.Poll(ctx, guestctl.Clock{Every: e.Poll, Now: e.Now}, e.Timeout, func() (bool, error) {
+		return fn(ctx)
+	})
+	if errors.Is(err, guestctl.ErrTimeout) {
+		return fmt.Errorf("not ready after %s", e.Timeout)
 	}
+	return err
 }
 
 // entry reads one VolumeSnapshot into an Entry.
@@ -411,15 +406,3 @@ const (
 	saveFiles   = `rm -rf "/work/snapshots/$1" && mkdir -p "/work/snapshots" && cp -a "/work/guests/$1" "/work/snapshots/$1"`
 	removeFiles = `rm -rf "/work/snapshots/$1"`
 )
-
-// bytesText renders a size in GiB or MiB.
-func bytesText(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1fGi", float64(n)/(1<<30))
-	default:
-		return fmt.Sprintf("%.0fMi", float64(n)/(1<<20))
-	}
-}
-
-func ptr[T any](v T) *T { return &v }

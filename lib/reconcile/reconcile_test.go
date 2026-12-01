@@ -249,7 +249,7 @@ func TestSweepStopsWhenAnotherReconcileHoldsTheLease(t *testing.T) {
 	secs := int32(60)
 	who := "elsewhere:1"
 	if _, err := k.CoordinationV1().Leases(ns).Create(context.Background(), &coordinationv1.Lease{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: LeaseName},
+		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: leaseName},
 		Spec:       coordinationv1.LeaseSpec{HolderIdentity: &who, LeaseDurationSeconds: &secs, RenewTime: &at},
 	}, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
@@ -258,7 +258,7 @@ func TestSweepStopsWhenAnotherReconcileHoldsTheLease(t *testing.T) {
 	if len(rep.Items) != 1 || rep.Items[0].Kind != "reconcile" {
 		t.Fatalf("items = %+v", rep.Items)
 	}
-	if _, err := k.CoordinationV1().Leases(ns).Get(context.Background(), LeaseName, metav1.GetOptions{}); err != nil {
+	if _, err := k.CoordinationV1().Leases(ns).Get(context.Background(), leaseName, metav1.GetOptions{}); err != nil {
 		t.Errorf("the other holder's lease was deleted: %v", err)
 	}
 }
@@ -307,7 +307,7 @@ func TestSweepContinuesWhenLeasesAreForbidden(t *testing.T) {
 	if _, err := k.CoreV1().Services(ns).Create(context.Background(), oldService("old"), metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "coordination.k8s.io", Resource: "leases"}, LeaseName, errors.New("no leases for you"))
+	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "coordination.k8s.io", Resource: "leases"}, leaseName, errors.New("no leases for you"))
 	for _, verb := range []string{"get", "create"} {
 		k.PrependReactor(verb, "leases", func(k8stesting.Action) (bool, runtime.Object, error) {
 			return true, nil, forbidden

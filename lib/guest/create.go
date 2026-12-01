@@ -18,6 +18,7 @@ import (
 	"github.com/sebrandon1/vsno/lib/cluster"
 	"github.com/sebrandon1/vsno/lib/manifests"
 	"github.com/sebrandon1/vsno/lib/precheck"
+	"github.com/sebrandon1/vsno/lib/ptr"
 	"github.com/sebrandon1/vsno/lib/registry"
 	"github.com/sebrandon1/vsno/lib/release"
 	"github.com/sebrandon1/vsno/lib/state"
@@ -231,14 +232,12 @@ func rootPVC(s Spec) *corev1.PersistentVolumeClaim {
 			Resources: corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{
 				corev1.ResourceStorage: resource.MustParse(strconv.Itoa(int(s.DiskGiB)) + "Gi")}},
 			DataSource: &corev1.TypedLocalObjectReference{
-				APIGroup: ptr("snapshot.storage.k8s.io"), Kind: "VolumeSnapshot", Name: s.Snapshot},
+				APIGroup: ptr.Of("snapshot.storage.k8s.io"), Kind: "VolumeSnapshot", Name: s.Snapshot},
 		},
 	}
 }
 
 // ptr is a pointer to v, for the fields Kube's types take by pointer.
-func ptr[T any](v T) *T { return &v }
-
 // snapVersion is the OpenShift version a snapshot's disk was installed at.
 func snapVersion(ctx context.Context, e Env, ns, snap string) (string, error) {
 	u, err := e.Dyn.Resource(cluster.GVRVolumeSnapshot).Namespace(ns).Get(ctx, snap, metav1.GetOptions{})
@@ -456,7 +455,7 @@ func Fit(ctx context.Context, e Env, node string, cores int, memoryGiB int64, co
 		return fmt.Errorf("--cores %d is more than node %s has (%d)", cores, node, c.Cores)
 	case need > c.FreeMemoryGiB && count == 1:
 		return noCapacity(fmt.Sprintf("node %s has %d GiB of memory free; a %d GiB vSNO needs %d GiB. Stop or delete a vSNO (`vsno list`), or use a smaller --memory (min %d)",
-			node, c.FreeMemoryGiB, memoryGiB, need, MinMemoryGiB))
+			node, c.FreeMemoryGiB, memoryGiB, need, minMemoryGiB))
 	case need > c.FreeMemoryGiB:
 		return noCapacity(fmt.Sprintf("node %s has %d GiB of memory free; %d vSNOs of %d GiB need %d GiB",
 			node, c.FreeMemoryGiB, count, memoryGiB, need))
@@ -670,7 +669,7 @@ func observeOne(ctx context.Context, e Env, ns, name string) (State, string, str
 	}
 	g, o := observe(ctx, e, vm)
 	if o.VMStatus == "Running" && g.ServiceIP != "" && (o.ISOPhase == "" || o.ISOPhase == "Succeeded") {
-		probes, err := Probes(ctx, e.Builder, map[string]string{name: g.ServiceIP})
+		probes, err := probeAll(ctx, e.Builder, map[string]string{name: g.ServiceIP})
 		if err == nil {
 			o.Probe = probes[name]
 		}
@@ -713,10 +712,10 @@ func waitingTitle(o CreateOptions, name string) string {
 // out to be, whether it installed from the mirror, and how long each phase
 // took.
 func record(ctx context.Context, e Env, ns string, g *Guest) error {
-	ann := map[string]string{AnnVersion: g.Version, AnnTimingISO: g.Timings.ISO, AnnTimingInstall: g.Timings.Install,
-		AnnTimingReboot: g.Timings.Reboot, AnnTimingAvailable: g.Timings.Available}
+	ann := map[string]string{AnnVersion: g.Version, annTimingISO: g.Timings.ISO, annTimingInstall: g.Timings.Install,
+		annTimingReboot: g.Timings.Reboot, annTimingAvailable: g.Timings.Available}
 	if g.Cached {
-		ann[AnnCached] = "true"
+		ann[annCached] = "true"
 	}
 	clean := map[string]string{}
 	for k, v := range ann {

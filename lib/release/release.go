@@ -37,9 +37,9 @@ const (
 	ArchARM64 = "arm64"
 )
 
-// DefaultArch is the architecture an empty Resolver.Arch means: every host
+// defaultArch is the architecture an empty Resolver.Arch means: every host
 // before vsno read one.
-const DefaultArch = ArchAMD64
+const defaultArch = ArchAMD64
 
 // PayloadArch maps a node architecture to the suffix of the release payload's
 // tag (and of the agent ISO's file name). Anything else is refused: vsno
@@ -169,7 +169,7 @@ func releaseImage(v, payload string) string { return releaseRepo + ":" + v + "-"
 // arch is the architecture to resolve for, with the empty value filled in.
 func (r Resolver) arch() string {
 	if r.Arch == "" {
-		return DefaultArch
+		return defaultArch
 	}
 	return r.Arch
 }
