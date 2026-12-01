@@ -344,7 +344,7 @@ full for the next seed image.
 | `upgrade` | runs, finalizes, rolls back or aborts an IBU on a target |
 | `run` | the whole IBU from a kubeconfig, resumable, with `--restart` |
 | `doctor` | finds the known broken states and fixes the two reversible ones |
-| `report` | writes everything about the environment in one JSON or Markdown document |
+| `report` | writes everything about the environment, including `doctor` findings, in one JSON or Markdown document |
 | `snapshot` | keeps a vSNO's disk and restores a vSNO from it |
 | `cache` | lists and prunes the mirrored releases |
 | `iso` | lists, deletes and prunes what installs leave behind |

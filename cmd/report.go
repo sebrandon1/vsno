@@ -3,8 +3,10 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
+	"github.com/sebrandon1/vsno/lib/doctor"
 	"github.com/sebrandon1/vsno/lib/kube"
 	"github.com/sebrandon1/vsno/lib/report"
 	"github.com/spf13/cobra"
@@ -16,8 +18,9 @@ var reportCmd = &cobra.Command{
 	Use:   "report",
 	Short: "Write everything a bug report or a demo needs, in one document",
 	Long: `report reads the environment once and writes it as one JSON document: the
-status, the vSNOs, the release cache, the seed images and the builder's
-leftovers, plus a warnings list for whatever could not be read.
+status, the vSNOs, the release cache, the seed images, the builder's
+leftovers and what vsno doctor finds, plus a warnings list for whatever could
+not be read.
 
 It is JSON unless --markdown asks for prose and tables. Nothing it writes
 carries credentials: registry logins, S3 keys and the pull secret are named,
@@ -78,6 +81,7 @@ func renderReportMarkdown(w io.Writer, rep *report.Report, now time.Time) error 
 			fmt.Fprintf(w, "- %s\n", warn)
 		}
 	}
+	renderDiagnosis(w, rep.Findings)
 	if len(rep.VSNOs) > 0 {
 		fmt.Fprint(w, "\n## vSNOs\n\n| NAME | STATE | VERSION | AGE |\n|---|---|---|---|\n")
 		for _, g := range rep.VSNOs {
@@ -98,4 +102,31 @@ func renderReportMarkdown(w io.Writer, rep *report.Report, now time.Time) error 
 		}
 	}
 	return nil
+}
+
+// renderDiagnosis writes doctor's findings as one table, naming the command or
+// hint that clears each. A healthy environment gets no section.
+func renderDiagnosis(w io.Writer, findings []doctor.Finding) {
+	if len(findings) == 0 {
+		return
+	}
+	fmt.Fprint(w, "\n## Diagnosis\n\n| STATUS | VSNO | DETAIL | FIX |\n|---|---|---|---|\n")
+	for _, f := range findings {
+		who := f.VSNo
+		if who == "" {
+			who = "environment"
+		}
+		fix := f.Fix
+		if fix == "" {
+			fix = f.Hint
+		}
+		fmt.Fprintf(w, "| %s | %s | %s | %s |\n", f.Status, mdCell(who), mdCell(f.Detail), mdCell(fix))
+	}
+}
+
+// mdCell keeps a value inside one Markdown table cell: a pipe would end the
+// cell, and a newline would end the row.
+func mdCell(s string) string {
+	s = strings.ReplaceAll(s, "|", "\\|")
+	return strings.Join(strings.Fields(s), " ")
 }

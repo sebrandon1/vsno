@@ -753,7 +753,9 @@ Takes optional vSNO names; none means every vSNO and the environment. `-o json` 
 
 Reads the environment once and writes everything a bug report or a demo wants as one document: the
 status (with its `next` line), the vSNOs, the release cache and the registry volume, the seed images,
-the builder's leftovers, and a `warnings` list for whatever could not be read. JSON unless
+the builder's leftovers, what `vsno doctor` finds, and a `warnings` list for whatever could not be
+read. The doctor findings also appear under `## Diagnosis` in the Markdown, with the command that
+clears each. JSON unless
 `--markdown`. Nothing it writes carries credentials: registry logins, S3 keys and the pull secret are
 named, never quoted.
 
