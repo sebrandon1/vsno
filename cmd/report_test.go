@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/sebrandon1/vsno/lib/cache"
+	"github.com/sebrandon1/vsno/lib/doctor"
 	"github.com/sebrandon1/vsno/lib/guest"
+	"github.com/sebrandon1/vsno/lib/precheck"
 	"github.com/sebrandon1/vsno/lib/report"
 	"github.com/sebrandon1/vsno/lib/seed"
 	"github.com/sebrandon1/vsno/lib/status"
@@ -55,5 +57,39 @@ func TestReportWarningsRender(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), "## Warnings") || !strings.Contains(b.String(), "no builder") {
 		t.Errorf("warnings missing:\n%s", b.String())
+	}
+}
+
+func TestReportDiagnosisRenders(t *testing.T) {
+	rep := reportFixture()
+	rep.Findings = []doctor.Finding{
+		{Result: precheck.Result{Check: "storage", Status: precheck.Warn, Detail: "PV pv|leak is still allocated",
+			Hint: "check the holder"}, VSNo: ""},
+		{Result: precheck.Result{Check: "upgrade", Status: precheck.Fail, Detail: "stuck at prep"},
+			VSNo: "seed", Fix: "vsno doctor seed --fix"},
+	}
+	var b bytes.Buffer
+	if err := renderReportMarkdown(&b, rep, time.Date(2026, 11, 24, 4, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{
+		"## Diagnosis",
+		"| warn | environment | PV pv\\|leak is still allocated | check the holder |",
+		"| fail | seed | stuck at prep | vsno doctor seed --fix |",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+func TestReportHasNoDiagnosisWhenHealthy(t *testing.T) {
+	var b bytes.Buffer
+	if err := renderReportMarkdown(&b, reportFixture(), time.Date(2026, 11, 24, 4, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.String(), "## Diagnosis") {
+		t.Errorf("a healthy report grew a Diagnosis section:\n%s", b.String())
 	}
 }

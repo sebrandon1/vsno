@@ -10,8 +10,10 @@ import (
 	"fmt"
 
 	"github.com/sebrandon1/vsno/lib/cache"
+	"github.com/sebrandon1/vsno/lib/doctor"
 	"github.com/sebrandon1/vsno/lib/guest"
 	"github.com/sebrandon1/vsno/lib/isos"
+	"github.com/sebrandon1/vsno/lib/registry"
 	"github.com/sebrandon1/vsno/lib/seed"
 	"github.com/sebrandon1/vsno/lib/status"
 	"k8s.io/client-go/rest"
@@ -32,6 +34,9 @@ type Report struct {
 	Cache     *cache.Report  `json:"cache,omitempty"`
 	Seeds     []seed.Image   `json:"seeds,omitempty"`
 	ISOs      *isos.Report   `json:"isos,omitempty"`
+	// Findings are what `vsno doctor` knows about this environment: the states
+	// that read as a hang or a boot failure but are something vsno names.
+	Findings []doctor.Finding `json:"findings,omitempty"`
 	// Warnings are the parts that could not be read. A report with warnings is
 	// still a report: the builder being down must not cost the rest.
 	Warnings []string `json:"warnings,omitempty"`
@@ -72,6 +77,19 @@ func Collect(ctx context.Context, e Env, ns string) (*Report, error) {
 		warn("the builder's files", err)
 	} else {
 		rep.ISOs = i
+	}
+	// Doctor lists the vSNOs itself rather than reusing the list above: a list
+	// that fails here must be a warning, and that is the only error Run returns.
+	denv := seed.Env{Env: e.Env}
+	if e.Config != nil {
+		denv.Volume = func(ctx context.Context, ns string) (int64, int64, error) {
+			return registry.Usage(ctx, e.Config, e.Kube, ns)
+		}
+	}
+	if findings, err := doctor.Run(ctx, doctor.Env{Env: denv}, ns, nil); err != nil {
+		warn("the known broken states", err)
+	} else {
+		rep.Findings = findings
 	}
 	return rep, nil
 }
