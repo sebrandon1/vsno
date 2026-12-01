@@ -158,9 +158,6 @@ type Config struct {
 	Registry RegistryAuth
 }
 
-// GuestIP is exposed to templates.
-func (Config) GuestIP() string { return GuestIP }
-
 // GuestsConfigMap holds one dnsmasq file per vSNO; templates use it.
 func (Config) GuestsConfigMap() string { return GuestsConfigMap }
 
