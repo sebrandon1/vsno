@@ -33,7 +33,5 @@ jobs:
           ocpPullSecret: ${{ secrets.OCP_PULL_SECRET }}
           bundleCache: true
           desiredOCPVersion: latest
-        env:
-          OCP_PULL_SECRET: ${{ secrets.OCP_PULL_SECRET }}
       - name: Run the cluster contract tests
         run: make test-cluster
