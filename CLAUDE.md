@@ -13,6 +13,7 @@ make build      # binary with version from git tags
 make install    # build, then copy to $GOPATH/bin (or ~/go/bin)
 make test       # all tests, verbose (includes test/integration)
 make integration-test  # just the CLI-as-a-process tests, uncached
+make test-cluster  # contract tests that need a real API server ($KUBECONFIG; kind or OpenShift)
 make lint       # golangci-lint (config in .golangci.yml; gocyclo limit 15)
 make vet
 make fmt        # gofmt + goimports
@@ -363,6 +364,13 @@ Cobra CLI, same layout as `sebrandon1/succulent-cli`.
 - Fake clients cannot model server-side apply's managed fields, so the "an apply under `vsno` never
   prunes `vsno-owner`'s owner references" contract is verified against a real API, not in a unit
   test. `lib/apply`'s `TestCarryOver` covers the replace path, which the fake can model.
+- `test/cluster` (`//go:build cluster`, `make test-cluster`) is that real API: a kind cluster on
+  every PR (`.github/workflows/pre-main.yaml`) and an OpenShift Local cluster nightly only
+  (`cluster-ocp.yaml`). It covers the managed-fields contract and the
+  dry-run planner, `state.Mutate` against genuine resourceVersion conflicts, the reconcile Lease,
+  and that `status`/`list` degrade on a cluster with nothing set up. OpenShift-only cases skip
+  when the cluster lacks the CRD. The vSNO lifecycle is not covered there — it needs KubeVirt,
+  LVMS and a real builder pod, so it stays on lab hardware.
 - CI prints the total coverage in the run's job summary and fails below the floor in
   `.github/workflows/pre-main.yaml` (`COVERAGE_FLOOR`). Check locally with `make coverage`.
 

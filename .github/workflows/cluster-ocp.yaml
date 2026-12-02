@@ -1,0 +1,39 @@
+name: Cluster contract (OpenShift)
+
+# The same contract tests as the kind job, on a real OpenShift apiserver: OLM's
+# ClusterServiceVersions and, when the operator CRDs are installed, setup's
+# dry-run plan over real reads. It is nightly rather than per-PR: OpenShift
+# Local needs a pull secret, takes tens of minutes to start and is the least
+# reliable step in any pipeline, so no merge should wait on it.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: OpenShift Local
+        uses: palmsoftware/quick-ocp@19b5835e69e448dd627ee4cef17c0792e0194a52 # v1.1.1
+        with:
+          ocpPullSecret: ${{ secrets.OCP_PULL_SECRET }}
+          bundleCache: true
+          desiredOCPVersion: latest
+        env:
+          OCP_PULL_SECRET: ${{ secrets.OCP_PULL_SECRET }}
+      - name: Run the cluster contract tests
+        run: make test-cluster

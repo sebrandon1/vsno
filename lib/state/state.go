@@ -11,6 +11,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/util/retry"
 )
@@ -147,19 +148,47 @@ func (s *State) Last(name string) (Stage, bool) {
 
 // Load reads the state. A missing ConfigMap (or namespace) returns an empty
 // State and found=false.
-func Load(ctx context.Context, kube kubernetes.Interface, ns string) (st *State, found bool, err error) {
+func Load(ctx context.Context, kube kubernetes.Interface, ns string) (*State, bool, error) {
+	st, _, found, err := load(ctx, kube, ns)
+	return st, found, err
+}
+
+// load reads the state and the ConfigMap it came from, so a writer can save
+// back onto the object it read. A missing ConfigMap is an empty State.
+func load(ctx context.Context, kube kubernetes.Interface, ns string) (st *State, cm *corev1.ConfigMap, found bool, err error) {
+	cm, found, err = readConfigMap(ctx, kube, ns)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("reading %s/%s: %w", ns, configMapName, err)
+	}
+	if !found {
+		return &State{}, nil, false, nil
+	}
+	if st, err = decode(cm); err != nil {
+		return nil, nil, true, fmt.Errorf("parsing %s/%s: %w", ns, configMapName, err)
+	}
+	return st, cm, true, nil
+}
+
+// readConfigMap reads the state ConfigMap without decoding it. found is false
+// when it does not exist yet.
+func readConfigMap(ctx context.Context, kube kubernetes.Interface, ns string) (*corev1.ConfigMap, bool, error) {
 	cm, err := kube.CoreV1().ConfigMaps(ns).Get(ctx, configMapName, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		return &State{}, false, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("reading %s/%s: %w", ns, configMapName, err)
+		return nil, false, err
 	}
-	st = &State{}
+	return cm, true, nil
+}
+
+// decode parses the state a ConfigMap holds.
+func decode(cm *corev1.ConfigMap) (*State, error) {
+	st := &State{}
 	if err := json.Unmarshal([]byte(cm.Data[key]), st); err != nil {
-		return nil, true, fmt.Errorf("parsing %s/%s: %w", ns, configMapName, err)
+		return nil, err
 	}
-	return st, true, nil
+	return st, nil
 }
 
 // Save writes the state, creating the ConfigMap if needed. Two writers that
@@ -167,7 +196,11 @@ func Load(ctx context.Context, kube kubernetes.Interface, ns string) (st *State,
 // fields another writer also touches must use Mutate.
 func Save(ctx context.Context, kube kubernetes.Interface, ns string, st *State) error {
 	return retry.OnError(retry.DefaultRetry, retriable, func() error {
-		return saveOnce(ctx, kube, ns, st)
+		cm, found, err := readConfigMap(ctx, kube, ns)
+		if err != nil {
+			return wrap(err, ns)
+		}
+		return write(ctx, kube, ns, st, cm, found)
 	})
 }
 
@@ -176,14 +209,26 @@ func Save(ctx context.Context, kube kubernetes.Interface, ns string, st *State) 
 // on every attempt, so it must be pure over State: capture anything else it
 // needs (a time, a plan key) before calling.
 func Mutate(ctx context.Context, kube kubernetes.Interface, ns string, change func(*State)) error {
-	return retry.OnError(retry.DefaultRetry, retriable, func() error {
-		st, _, err := Load(ctx, kube, ns)
+	return retry.OnError(mutateBackoff, retriable, func() error {
+		st, cm, found, err := load(ctx, kube, ns)
 		if err != nil {
 			return err
 		}
 		change(st)
-		return saveOnce(ctx, kube, ns, st)
+		return write(ctx, kube, ns, st, cm, found)
 	})
+}
+
+// mutateBackoff bounds the retry loop in Mutate. The state ConfigMap is one per
+// environment, so concurrent writers converge in a few rounds; this only stops
+// a pathological storm. DefaultRetry (five tries inside ~0.3s) is too short for
+// a real apiserver: eight writers racing to create the ConfigMap exhaust it,
+// and one of them reports a Conflict instead of merging.
+var mutateBackoff = wait.Backoff{
+	Duration: 10 * time.Millisecond,
+	Factor:   1.5,
+	Steps:    12,
+	Cap:      time.Second,
 }
 
 // retriable covers the two ways a write loses a race: an Update on a stale
@@ -192,21 +237,21 @@ func retriable(err error) bool {
 	return apierrors.IsConflict(err) || apierrors.IsAlreadyExists(err)
 }
 
-func saveOnce(ctx context.Context, kube kubernetes.Interface, ns string, st *State) error {
+// write saves st onto the ConfigMap cm the caller read. Writing back onto that
+// object is what makes Mutate's retry loop work: a fresh Get here would take a
+// newer resourceVersion and then store state decoded from an older one, so the
+// Update would succeed and silently drop the field another writer had added.
+func write(ctx context.Context, kube kubernetes.Interface, ns string, st *State, cm *corev1.ConfigMap, found bool) error {
 	b, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
 	}
 	cms := kube.CoreV1().ConfigMaps(ns)
-	cm, err := cms.Get(ctx, configMapName, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
+	if !found {
 		_, err = cms.Create(ctx, &corev1.ConfigMap{
 			ObjectMeta: metav1.ObjectMeta{Name: configMapName, Namespace: ns, Labels: map[string]string{"app.kubernetes.io/managed-by": "vsno"}},
 			Data:       map[string]string{key: string(b)},
 		}, metav1.CreateOptions{})
-		return wrap(err, ns)
-	}
-	if err != nil {
 		return wrap(err, ns)
 	}
 	if cm.Data == nil {
