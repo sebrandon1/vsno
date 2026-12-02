@@ -29,6 +29,12 @@ test:
 integration-test:
 	go test ./test/integration/... -v -count=1
 
+# Contract tests that need a real API server: server-side apply's managed
+# fields, ConfigMap conflicts, the reconcile Lease. Point KUBECONFIG at a kind
+# or OpenShift cluster; cases that need an operator CRD skip without it.
+test-cluster:
+	go test ./... -tags cluster -count=1 -v
+
 coverage:
 	go test ./... -coverprofile=coverage.out
 	go tool cover -func=coverage.out
@@ -43,4 +49,4 @@ fmt:
 clean:
 	rm -f $(APP_NAME) coverage.out coverage.html
 
-.PHONY: vet build install lint test integration-test coverage coverage-html fmt clean
+.PHONY: vet build install lint test integration-test test-cluster coverage coverage-html fmt clean

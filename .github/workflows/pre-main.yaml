@@ -61,6 +61,27 @@ jobs:
       - name: Verify binary
         run: ./bin/vsno --help
 
+  # The contracts a fake client cannot model: server-side apply's managed
+  # fields, a real ConfigMap conflict, the reconcile Lease. A kind cluster is
+  # enough, and it needs no secret, so this runs on fork PRs too.
+  cluster-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Create a kind cluster
+        uses: palmsoftware/quick-k8s@bc45c9b754b7d87cc536e9c9d6c011a879bccbe8 # v1.0.13
+        with:
+          clusterProvider: kind
+          waitForPodsReady: true
+          installOLM: false
+          installIstio: false
+      - name: Run the cluster contract tests
+        run: make test-cluster
+
   security:
     runs-on: ubuntu-latest
     steps:
