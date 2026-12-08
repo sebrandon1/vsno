@@ -1,6 +1,6 @@
 module github.com/sebrandon1/vsno
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/sebrandon1/go-toolbox v0.1.2
