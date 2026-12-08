@@ -11,6 +11,10 @@ between two vSNOs.
 New here? The **[How-To guide](docs/howto.md)** is a copy-and-paste walkthrough. Bugs and ideas are
 in the [issue tracker](https://github.com/sebrandon1/vsno/issues).
 
+Looking to provision spokes from an ACM hub? That's
+[ocloud-cli](https://github.com/sebrandon1/ocloud-cli); see
+[vsno or ocloud-cli?](#vsno-or-ocloud-cli)
+
 ## Quick start
 
 Nothing to configure: `setup` uses the node, disk and channels `precheck` suggests.
@@ -84,6 +88,24 @@ vsno report --markdown      # the whole environment in one document, for a bug r
 following, a vSNO a stopped generation left with `crio` and `kubelet` disabled, a `Released`
 PersistentVolume, a registry under the seed floor — and says how to clear it. The
 [How-To guide](docs/howto.md#9-when-something-looks-wrong) has the rest.
+
+## vsno or ocloud-cli?
+
+Both tools make single-node OpenShift clusters, for different jobs.
+[ocloud-cli](https://github.com/sebrandon1/ocloud-cli) drives
+[O-Cloud Manager](https://github.com/openshift-kni/oran-o2ims) on an ACM hub.
+
+| | vsno | ocloud-cli |
+|---|---|---|
+| Purpose | Disposable test clusters, mainly for Image Based Upgrades | Provisioning real spokes the O-RAN O2 IMS way |
+| Needs | One OpenShift cluster with a bare-metal worker | An ACM hub with O-Cloud Manager, and bare-metal servers with BMCs |
+| Each cluster is | A KubeVirt VM on the host cluster | A bare-metal server |
+| Installed by | The agent-based installer, from an ISO vsno builds | ClusterTemplates and ProvisioningRequests (SiteConfig, Metal3) |
+| Hub and spoke | None: a vSNO isn't imported into any hub | Each cluster is a `ManagedCluster` on the hub |
+| Reached through | The builder pod on the host cluster | Its own API and the hub's O2 IMS APIs |
+
+vsno only checks for a hub: `precheck` and `setup` warn when the cluster hosting the vSNOs is a
+managed spoke, because hub policies can revert operators vsno installs.
 
 ## Guides
 
