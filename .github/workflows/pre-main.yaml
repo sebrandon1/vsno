@@ -89,10 +89,29 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      # The release binary instead of `go run gosec@<commit>`, which compiled
+      # gosec on every run (60-160s). v2.31.0 includes the golang.org/x/tools
+      # bump that Go 1.27 export data needs. Verified against the release's
+      # checksums file.
+      - name: Install gosec
+        env:
+          GOSEC_VERSION: 2.31.0
+        run: |
+          case "$RUNNER_ARCH" in
+            X64) arch=amd64 ;;
+            ARM64) arch=arm64 ;;
+            *) echo "::error::unsupported runner arch $RUNNER_ARCH"; exit 1 ;;
+          esac
+          tarball="gosec_${GOSEC_VERSION}_linux_${arch}.tar.gz"
+          base="https://github.com/securego/gosec/releases/download/v${GOSEC_VERSION}"
+          mkdir -p "$RUNNER_TEMP/gosec" && cd "$RUNNER_TEMP/gosec"
+          curl -fsSLO "$base/$tarball"
+          curl -fsSLO "$base/gosec_${GOSEC_VERSION}_checksums.txt"
+          grep " $tarball\$" "gosec_${GOSEC_VERSION}_checksums.txt" | sha256sum -c -
+          tar xzf "$tarball" gosec
+          echo "$RUNNER_TEMP/gosec" >> "$GITHUB_PATH"
       - name: Run gosec
-        # gosec v2.29.0 (and its action image) cannot load Go 1.27.2 export data;
-        # pinned to the upstream commit that bumps golang.org/x/tools to v0.52.0.
-        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.29.1-0.20261012130337-71577268350e ./...
+        run: gosec ./...
 
   vulncheck:
     runs-on: ubuntu-latest
