@@ -20,7 +20,8 @@ jobs:
           args: --timeout=5m
 
   test:
-    runs-on: ubuntu-latest
+    # ARM runners ran this job 20-35% faster in a 3x3 cold-cache benchmark.
+    runs-on: ubuntu-24.04-arm
     env:
       # Just under the current total, so a refactor that sheds a line or two
       # still passes; raise it with the tests that earn it.
@@ -107,7 +108,8 @@ jobs:
         run: make test-cluster
 
   security:
-    runs-on: ubuntu-latest
+    # ARM runners ran this job 20-35% faster in a 3x3 cold-cache benchmark.
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
