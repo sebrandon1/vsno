@@ -30,6 +30,21 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # setup-go's cache key depends only on go.sum and every job here
+          # shares it. The first job to save wins ("Unable to reserve cache"
+          # for the rest), and that was never this one, so the -race build
+          # always started cold. This job keeps its own cache instead.
+          cache: false
+      - name: Restore the Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-build-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-build-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-build-test-${{ runner.os }}-${{ runner.arch }}-
       - name: Run tests
         run: go test -v -race -coverprofile=coverage.out ./...
       - name: Coverage summary
@@ -48,6 +63,15 @@ jobs:
             echo "::error::coverage ${pct}% is below the ${COVERAGE_FLOOR}% floor"
             exit 1
           fi
+      # Saved from main only; pull requests restore main's copy.
+      - name: Save the Go build cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-build-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
 
   build:
     runs-on: ubuntu-latest
